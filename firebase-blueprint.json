@@ -1,0 +1,333 @@
+{
+  "entities": {
+    "TeacherProfile": {
+      "title": "TeacherProfile",
+      "description": "Profil guru mata pelajaran Pendidikan Agama Islam dan Budi Pekerti SMP.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "schoolName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "kktp": { "type": "number" },
+        "subjects": { "type": "array", "description": "Daftar mata pelajaran yang diajar." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "schoolName", "academicYear", "semester", "kktp", "createdAt", "updatedAt"]
+    },
+    "ClassRoom": {
+      "title": "ClassRoom",
+      "description": "Data kelas yang diajar oleh guru PAI & Budi Pekerti.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "gradeLevel": { "type": "string", "enum": ["7", "8", "9"] },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "homeroomTeacher": { "type": "string", "maxLength": 120 },
+        "studentCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "name", "gradeLevel", "academicYear", "studentCount", "createdAt", "updatedAt"]
+    },
+    "Student": {
+      "title": "Student",
+      "description": "Data siswa terdaftar dalam suatu kelas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "nis": { "type": "string", "maxLength": 30 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["L", "P"] },
+        "orderIndex": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "name", "gender", "orderIndex", "createdAt", "updatedAt"]
+    },
+    "TeachingSchedule": {
+      "title": "TeachingSchedule",
+      "description": "Jadwal mengajar mingguan per hari, jam pelajaran, dan kelas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "dayOfWeek": { "type": "string", "enum": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"] },
+        "periodStart": { "type": "integer" },
+        "periodEnd": { "type": "integer" },
+        "timeStart": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "timeEnd": { "type": "string", "minLength": 4, "maxLength": 10 },
+        "room": { "type": "string", "maxLength": 60 },
+        "topicNote": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "className", "dayOfWeek", "periodStart", "periodEnd", "timeStart", "timeEnd", "createdAt", "updatedAt"]
+    },
+    "AttendanceSession": {
+      "title": "AttendanceSession",
+      "description": "Sesi absensi pertemuan per kelas dan tanggal.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meetingNumber": { "type": "integer" },
+        "presentCount": { "type": "integer" },
+        "sickCount": { "type": "integer" },
+        "permitCount": { "type": "integer" },
+        "absentCount": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "className", "date", "meetingNumber", "presentCount", "sickCount", "permitCount", "absentCount", "createdAt", "updatedAt"]
+    },
+    "AttendanceEntry": {
+      "title": "AttendanceEntry",
+      "description": "Status kehadiran individu siswa pada sesi absensi.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sessionId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "status": { "type": "string", "enum": ["H", "S", "I", "A"] },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "sessionId", "classId", "studentId", "studentName", "status", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Komponen penilaian PAI & Budi Pekerti per kelas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "enum": ["Formatif", "Sumatif", "Praktik Ibadah", "PTS/PAS", "Sikap"] },
+        "elementPai": { "type": "string", "enum": ["Al-Qur'an dan Hadis", "Akidah", "Akhlak", "Fikih", "Sejarah Peradaban Islam", "Umum"] },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "maxScore": { "type": "number" },
+        "weight": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "className", "title", "category", "elementPai", "date", "maxScore", "weight", "createdAt", "updatedAt"]
+    },
+    "StudentGrade": {
+      "title": "StudentGrade",
+      "description": "Nilai siswa untuk komponen penilaian tertentu.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assessmentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "score": { "type": "number" },
+        "note": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "assessmentId", "studentId", "score", "createdAt", "updatedAt"]
+    },
+    "TeachingJournal": {
+      "title": "TeachingJournal",
+      "description": "Jurnal mengajar harian mata pelajaran PAI & Budi Pekerti.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "classId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "className": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "periodRange": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "elementPai": { "type": "string", "enum": ["Al-Qur'an dan Hadis", "Akidah", "Akhlak", "Fikih", "Sejarah Peradaban Islam", "Umum"] },
+        "topic": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "learningObjective": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "activities": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "reflection": { "type": "string", "maxLength": 600 },
+        "followUp": { "type": "string", "maxLength": 400 },
+        "attendanceSummary": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "classId", "className", "date", "periodRange", "elementPai", "topic", "learningObjective", "activities", "createdAt", "updatedAt"]
+    },
+    "KaldikEvent": {
+      "title": "KaldikEvent",
+      "description": "Agenda, hari libur, ujian, dan penanda hari efektif dalam Kalender Pendidikan (Kaldik).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "academicYear": { "type": "string", "minLength": 4, "maxLength": 20 },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "startDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "endDate": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "category": { "type": "string", "enum": ["Hari Efektif", "Hari Libur", "Ujian / Asesmen", "Kegiatan Sekolah", "Pembagian Rapor", "Libur Semester"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "sourceFile": { "type": "string", "maxLength": 180 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "academicYear", "semester", "title", "startDate", "endDate", "category", "createdAt", "updatedAt"]
+    },
+    "CurriculumItem": {
+      "title": "CurriculumItem",
+      "description": "Kumpulan Materi Pokok, Kompetensi Dasar (KD), dan Indikator Pencapaian Kompetensi (IPK) per mata pelajaran dan jenjang kelas.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "gradeLevel": { "type": "string", "enum": ["7", "8", "9"] },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "elementPai": { "type": "string", "enum": ["Al-Qur'an dan Hadis", "Akidah", "Akhlak", "Fikih", "Sejarah Peradaban Islam", "Umum"] },
+        "kdCode": { "type": "string", "maxLength": 30 },
+        "topicTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "competencyBasic": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "indicators": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "subMaterials": { "type": "string", "maxLength": 1500 },
+        "allocationJp": { "type": "integer" },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pageRange": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "subject", "gradeLevel", "semester", "elementPai", "topicTitle", "competencyBasic", "indicators", "allocationJp", "createdAt", "updatedAt"]
+    },
+    "Textbook": {
+      "title": "Textbook",
+      "description": "Metadata buku ajar PDF yang diunggah dan dibaca otomatis menjadi bab materi ajar.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "gradeLevel": { "type": "string", "enum": ["7", "8", "9"] },
+        "authorOrPublisher": { "type": "string", "maxLength": 140 },
+        "summary": { "type": "string", "maxLength": 800 },
+        "chapterCount": { "type": "integer" },
+        "fileSizeBytes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "title", "fileName", "subject", "gradeLevel", "chapterCount", "fileSizeBytes", "createdAt", "updatedAt"]
+    },
+    "LkpdWorksheet": {
+      "title": "LkpdWorksheet",
+      "description": "Lembar Kerja Peserta Didik (LKPD) terstruktur yang dihasilkan dari buku ajar atau materi KD/IPK.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "gradeLevel": { "type": "string", "enum": ["7", "8", "9"] },
+        "semester": { "type": "string", "enum": ["Ganjil", "Genap"] },
+        "elementPai": { "type": "string", "enum": ["Al-Qur'an dan Hadis", "Akidah", "Akhlak", "Fikih", "Sejarah Peradaban Islam", "Umum"] },
+        "kdCode": { "type": "string", "maxLength": 30 },
+        "topicTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "lkpdTitle": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "competencyBasic": { "type": "string", "minLength": 1, "maxLength": 800 },
+        "indicators": { "type": "string", "minLength": 1, "maxLength": 1500 },
+        "learningObjectives": { "type": "string", "minLength": 1, "maxLength": 1200 },
+        "toolsAndMaterials": { "type": "string", "maxLength": 600 },
+        "workSteps": { "type": "string", "minLength": 1, "maxLength": 1800 },
+        "activitiesAndQuestions": { "type": "string", "minLength": 1, "maxLength": 4500 },
+        "assessmentRubric": { "type": "string", "minLength": 1, "maxLength": 1800 },
+        "estimatedMinutes": { "type": "integer" },
+        "bookId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "curriculumItemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pageRange": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "subject",
+        "gradeLevel",
+        "semester",
+        "elementPai",
+        "topicTitle",
+        "lkpdTitle",
+        "competencyBasic",
+        "indicators",
+        "learningObjectives",
+        "workSteps",
+        "activitiesAndQuestions",
+        "assessmentRubric",
+        "estimatedMinutes",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/teachers/{teacherId}": {
+      "schema": { "$ref": "#/entities/TeacherProfile" },
+      "description": "Profil pribadi dan preferensi guru PAI."
+    },
+    "/classes/{classId}": {
+      "schema": { "$ref": "#/entities/ClassRoom" },
+      "description": "Daftar kelas yang diajar."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/Student" },
+      "description": "Daftar siswa per kelas."
+    },
+    "/schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/TeachingSchedule" },
+      "description": "Jadwal mengajar mingguan."
+    },
+    "/attendanceSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/AttendanceSession" },
+      "description": "Ringkasan sesi absensi per kelas dan tanggal."
+    },
+    "/attendanceEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/AttendanceEntry" },
+      "description": "Catatan status kehadiran setiap siswa per sesi."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Komponen penilaian per kelas."
+    },
+    "/grades/{gradeId}": {
+      "schema": { "$ref": "#/entities/StudentGrade" },
+      "description": "Nilai siswa per komponen penilaian."
+    },
+    "/journals/{journalId}": {
+      "schema": { "$ref": "#/entities/TeachingJournal" },
+      "description": "Jurnal mengajar harian guru PAI & Budi Pekerti."
+    },
+    "/kaldikEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/KaldikEvent" },
+      "description": "Data agenda dan hari efektif pada Kalender Pendidikan guru."
+    },
+    "/curriculumItems/{itemId}": {
+      "schema": { "$ref": "#/entities/CurriculumItem" },
+      "description": "Bank Materi, Kompetensi Dasar (KD), dan Indikator Pencapaian Kompetensi (IPK)."
+    },
+    "/textbooks/{bookId}": {
+      "schema": { "$ref": "#/entities/Textbook" },
+      "description": "Daftar buku ajar PDF milik guru beserta ringkasan dan jumlah bab."
+    },
+    "/lkpds/{lkpdId}": {
+      "schema": { "$ref": "#/entities/LkpdWorksheet" },
+      "description": "Lembar Kerja Peserta Didik (LKPD) per bab/materi ajar yang siap dicetak dan diedit."
+    }
+  }
+}

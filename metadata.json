@@ -1,0 +1,6 @@
+{
+  "name": "Agenda Mengajar PAI SMP",
+  "description": "Workspace administrasi guru Pendidikan Agama Islam dan Budi Pekerti SMP: jadwal mengajar, absensi siswa per kelas, daftar nilai, dan jurnal mengajar harian.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

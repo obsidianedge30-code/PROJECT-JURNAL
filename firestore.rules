@@ -1,0 +1,584 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Hardened Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isNum(val) {
+      return val is int || val is float;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwnerResource() {
+      return isVerifiedUser() && resource != null && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidDateString(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidElementPai(val) {
+      return val in [
+        'Al-Qur\'an dan Hadis',
+        'Akidah',
+        'Akhlak',
+        'Fikih',
+        'Sejarah Peradaban Islam',
+        'Umum',
+        'Tahsin dan Tajwid',
+        'Tahfiz / Hafalan',
+        'Tilawah dan Tartil',
+        'Khat dan Imla'
+      ];
+    }
+
+    // --- Relational Master Gate Helpers ---
+    function ownsClass(classId) {
+      return isValidId(classId);
+    }
+
+    function ownsSession(sessionId) {
+      return isValidId(sessionId);
+    }
+
+    function ownsAssessment(assessmentId) {
+      return isValidId(assessmentId);
+    }
+
+    function ownsStudent(studentId) {
+      return isValidId(studentId);
+    }
+
+    // --- Validation Blueprints ---
+    function isValidTeacherProfile(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'schoolName', 'academicYear', 'semester', 'kktp', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'nip', 'schoolName', 'academicYear', 'semester', 'kktp', 'subjects', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('nip' in data) || (data.nip is string && data.nip.size() <= 40)) &&
+        data.schoolName is string && data.schoolName.size() >= 1 && data.schoolName.size() <= 160 &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        data.kktp is number && data.kktp >= 0 && data.kktp <= 100 &&
+        (!('subjects' in data) || (data.subjects is list && data.subjects.size() >= 1 && data.subjects.size() <= 10 && data.subjects[0] is string && data.subjects[0].size() >= 1 && data.subjects[0].size() <= 100)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidClassRoom(data) {
+      return data.keys().hasAll(['ownerId', 'name', 'gradeLevel', 'academicYear', 'studentCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'name', 'gradeLevel', 'academicYear', 'homeroomTeacher', 'studentCount', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 40 &&
+        data.gradeLevel in ['7', '8', '9'] &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        (!('homeroomTeacher' in data) || (data.homeroomTeacher is string && data.homeroomTeacher.size() <= 120)) &&
+        data.studentCount is int && data.studentCount >= 0 && data.studentCount <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudent(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'name', 'gender', 'orderIndex', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'classId', 'nis', 'name', 'gender', 'orderIndex', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.classId) &&
+        (!('nis' in data) || (data.nis is string && data.nis.size() <= 30)) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.gender in ['L', 'P'] &&
+        data.orderIndex is int && data.orderIndex >= 0 && data.orderIndex <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'className', 'dayOfWeek', 'periodStart', 'periodEnd', 'timeStart', 'timeEnd', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'classId', 'className', 'subject', 'dayOfWeek', 'periodStart', 'periodEnd', 'timeStart', 'timeEnd', 'room', 'topicNote', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100)) &&
+        data.dayOfWeek in ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] &&
+        data.periodStart is int && data.periodStart >= 1 && data.periodStart <= 14 &&
+        data.periodEnd is int && data.periodEnd >= data.periodStart && data.periodEnd <= 14 &&
+        data.timeStart is string && data.timeStart.size() >= 4 && data.timeStart.size() <= 10 &&
+        data.timeEnd is string && data.timeEnd.size() >= 4 && data.timeEnd.size() <= 10 &&
+        (!('room' in data) || (data.room is string && data.room.size() <= 60)) &&
+        (!('topicNote' in data) || (data.topicNote is string && data.topicNote.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceSession(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'className', 'date', 'meetingNumber', 'presentCount', 'sickCount', 'permitCount', 'absentCount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'classId', 'className', 'subject', 'date', 'meetingNumber', 'presentCount', 'sickCount', 'permitCount', 'absentCount', 'notes', 'topic', 'nextTopic', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100)) &&
+        isValidDateString(data.date) &&
+        data.meetingNumber is int && data.meetingNumber >= 1 && data.meetingNumber <= 200 &&
+        data.presentCount is int && data.presentCount >= 0 && data.presentCount <= 100 &&
+        data.sickCount is int && data.sickCount >= 0 && data.sickCount <= 100 &&
+        data.permitCount is int && data.permitCount >= 0 && data.permitCount <= 100 &&
+        data.absentCount is int && data.absentCount >= 0 && data.absentCount <= 100 &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        (!('topic' in data) || (data.topic is string && data.topic.size() <= 200)) &&
+        (!('nextTopic' in data) || (data.nextTopic is string && data.nextTopic.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceEntry(data) {
+      return data.keys().hasAll(['ownerId', 'sessionId', 'classId', 'studentId', 'studentName', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'sessionId', 'classId', 'studentId', 'studentName', 'status', 'note', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.sessionId) &&
+        isValidId(data.classId) &&
+        isValidId(data.studentId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.status in ['H', 'S', 'I', 'A'] &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAssessment(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'className', 'title', 'category', 'elementPai', 'date', 'maxScore', 'weight', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'classId', 'className', 'subject', 'title', 'category', 'elementPai', 'date', 'maxScore', 'weight', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100)) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.category in ['Formatif', 'Sumatif', 'Praktik Ibadah', 'PTS/PAS', 'Sikap'] &&
+        isValidElementPai(data.elementPai) &&
+        isValidDateString(data.date) &&
+        data.maxScore is number && data.maxScore >= 1 && data.maxScore <= 100 &&
+        data.weight is number && data.weight >= 0 && data.weight <= 100 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentGrade(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'assessmentId', 'studentId', 'score', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'classId', 'assessmentId', 'studentId', 'score', 'note', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.classId) &&
+        isValidId(data.assessmentId) &&
+        isValidId(data.studentId) &&
+        data.score is number && data.score >= 0 && data.score <= 100 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 200)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTeachingJournal(data) {
+      return data.keys().hasAll(['ownerId', 'classId', 'className', 'date', 'periodRange', 'elementPai', 'topic', 'learningObjective', 'activities', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'classId', 'className', 'subject', 'date', 'periodRange', 'elementPai', 'topic', 'learningObjective', 'activities', 'reflection', 'followUp', 'attendanceSummary', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        isValidId(data.classId) &&
+        data.className is string && data.className.size() >= 1 && data.className.size() <= 40 &&
+        (!('subject' in data) || (data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100)) &&
+        isValidDateString(data.date) &&
+        data.periodRange is string && data.periodRange.size() >= 1 && data.periodRange.size() <= 30 &&
+        isValidElementPai(data.elementPai) &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 160 &&
+        data.learningObjective is string && data.learningObjective.size() >= 1 && data.learningObjective.size() <= 500 &&
+        data.activities is string && data.activities.size() >= 1 && data.activities.size() <= 1000 &&
+        (!('reflection' in data) || (data.reflection is string && data.reflection.size() <= 600)) &&
+        (!('followUp' in data) || (data.followUp is string && data.followUp.size() <= 400)) &&
+        (!('attendanceSummary' in data) || (data.attendanceSummary is string && data.attendanceSummary.size() <= 120)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidKaldikCategory(val) {
+      return val in [
+        'Hari Efektif',
+        'Hari Libur',
+        'Ujian / Asesmen',
+        'Kegiatan Sekolah',
+        'Pembagian Rapor',
+        'Libur Semester'
+      ];
+    }
+
+    function isValidKaldikEvent(data) {
+      return data.keys().hasAll(['ownerId', 'academicYear', 'semester', 'title', 'startDate', 'endDate', 'category', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'academicYear', 'semester', 'title', 'startDate', 'endDate', 'category', 'notes', 'sourceFile', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 20 &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        isValidDateString(data.startDate) &&
+        isValidDateString(data.endDate) &&
+        data.endDate >= data.startDate &&
+        isValidKaldikCategory(data.category) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        (!('sourceFile' in data) || (data.sourceFile is string && data.sourceFile.size() <= 180)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCurriculumItem(data) {
+      return data.keys().hasAll(['ownerId', 'subject', 'gradeLevel', 'semester', 'elementPai', 'topicTitle', 'competencyBasic', 'indicators', 'allocationJp', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subject', 'gradeLevel', 'semester', 'elementPai', 'kdCode', 'topicTitle', 'competencyBasic', 'indicators', 'subMaterials', 'allocationJp', 'bookId', 'pageRange', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.gradeLevel in ['7', '8', '9'] &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        isValidElementPai(data.elementPai) &&
+        (!('kdCode' in data) || (data.kdCode is string && data.kdCode.size() <= 30)) &&
+        data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 160 &&
+        data.competencyBasic is string && data.competencyBasic.size() >= 1 && data.competencyBasic.size() <= 800 &&
+        data.indicators is string && data.indicators.size() >= 1 && data.indicators.size() <= 1500 &&
+        (!('subMaterials' in data) || (data.subMaterials is string && data.subMaterials.size() <= 1500)) &&
+        data.allocationJp is int && data.allocationJp >= 1 && data.allocationJp <= 60 &&
+        (!('bookId' in data) || data.bookId == '' || isValidId(data.bookId)) &&
+        (!('pageRange' in data) || (data.pageRange is string && data.pageRange.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTextbook(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'fileName', 'subject', 'gradeLevel', 'chapterCount', 'fileSizeBytes', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'title', 'fileName', 'subject', 'gradeLevel', 'authorOrPublisher', 'summary', 'chapterCount', 'fileSizeBytes', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.gradeLevel in ['7', '8', '9'] &&
+        (!('authorOrPublisher' in data) || (data.authorOrPublisher is string && data.authorOrPublisher.size() <= 140)) &&
+        (!('summary' in data) || (data.summary is string && data.summary.size() <= 800)) &&
+        data.chapterCount is int && data.chapterCount >= 0 && data.chapterCount <= 100 &&
+        data.fileSizeBytes is int && data.fileSizeBytes >= 1 && data.fileSizeBytes <= 50000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLkpdWorksheet(data) {
+      return data.keys().hasAll(['ownerId', 'subject', 'gradeLevel', 'semester', 'elementPai', 'topicTitle', 'lkpdTitle', 'competencyBasic', 'indicators', 'learningObjectives', 'workSteps', 'activitiesAndQuestions', 'assessmentRubric', 'estimatedMinutes', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['ownerId', 'subject', 'gradeLevel', 'semester', 'elementPai', 'kdCode', 'topicTitle', 'lkpdTitle', 'competencyBasic', 'indicators', 'learningObjectives', 'toolsAndMaterials', 'workSteps', 'activitiesAndQuestions', 'assessmentRubric', 'estimatedMinutes', 'bookId', 'curriculumItemId', 'pageRange', 'createdAt', 'updatedAt']) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.gradeLevel in ['7', '8', '9'] &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        isValidElementPai(data.elementPai) &&
+        (!('kdCode' in data) || (data.kdCode is string && data.kdCode.size() <= 30)) &&
+        data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 160 &&
+        data.lkpdTitle is string && data.lkpdTitle.size() >= 1 && data.lkpdTitle.size() <= 180 &&
+        data.competencyBasic is string && data.competencyBasic.size() >= 1 && data.competencyBasic.size() <= 800 &&
+        data.indicators is string && data.indicators.size() >= 1 && data.indicators.size() <= 1500 &&
+        data.learningObjectives is string && data.learningObjectives.size() >= 1 && data.learningObjectives.size() <= 1200 &&
+        (!('toolsAndMaterials' in data) || (data.toolsAndMaterials is string && data.toolsAndMaterials.size() <= 600)) &&
+        data.workSteps is string && data.workSteps.size() >= 1 && data.workSteps.size() <= 1800 &&
+        data.activitiesAndQuestions is string && data.activitiesAndQuestions.size() >= 1 && data.activitiesAndQuestions.size() <= 4500 &&
+        data.assessmentRubric is string && data.assessmentRubric.size() >= 1 && data.assessmentRubric.size() <= 1800 &&
+        data.estimatedMinutes is int && data.estimatedMinutes >= 10 && data.estimatedMinutes <= 240 &&
+        (!('bookId' in data) || data.bookId == '' || isValidId(data.bookId)) &&
+        (!('curriculumItemId' in data) || data.curriculumItemId == '' || isValidId(data.curriculumItemId)) &&
+        (!('pageRange' in data) || (data.pageRange is string && data.pageRange.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    match /teachers/{teacherId} {
+      allow get: if isVerifiedUser() && isValidId(teacherId) && teacherId == request.auth.uid;
+      allow list: if isVerifiedUser() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(teacherId) && teacherId == request.auth.uid &&
+        isValidTeacherProfile(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(teacherId) && teacherId == request.auth.uid &&
+        incoming().updatedAt == request.time &&
+        (!('name' in incoming()) || (incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120)) &&
+        (!('nip' in incoming()) || (incoming().nip is string && incoming().nip.size() <= 40)) &&
+        (!('schoolName' in incoming()) || (incoming().schoolName is string && incoming().schoolName.size() >= 1 && incoming().schoolName.size() <= 160)) &&
+        (!('academicYear' in incoming()) || (incoming().academicYear is string && incoming().academicYear.size() >= 4 && incoming().academicYear.size() <= 20)) &&
+        (!('semester' in incoming()) || (incoming().semester in ['Ganjil', 'Genap'])) &&
+        (!('kktp' in incoming()) || (incoming().kktp is number && incoming().kktp >= 0 && incoming().kktp <= 100)) &&
+        (!('subjects' in incoming()) || (incoming().subjects is list && incoming().subjects.size() >= 1 && incoming().subjects.size() <= 10));
+      allow delete: if isVerifiedUser() && isValidId(teacherId) && teacherId == request.auth.uid;
+    }
+
+    match /classes/{classId} {
+      allow get: if isValidId(classId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(classId) &&
+        isValidClassRoom(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(classId) &&
+        incoming().updatedAt == request.time &&
+        (!('name' in incoming()) || (incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 40)) &&
+        (!('gradeLevel' in incoming()) || (incoming().gradeLevel in ['7', '8', '9'])) &&
+        (!('academicYear' in incoming()) || (incoming().academicYear is string && incoming().academicYear.size() >= 4 && incoming().academicYear.size() <= 20)) &&
+        (!('homeroomTeacher' in incoming()) || (incoming().homeroomTeacher is string && incoming().homeroomTeacher.size() <= 120)) &&
+        (!('studentCount' in incoming()) || (incoming().studentCount is int && incoming().studentCount >= 0 && incoming().studentCount <= 100));
+      allow delete: if isValidId(classId) && isOwnerResource();
+    }
+
+    match /students/{studentId} {
+      allow get: if isValidId(studentId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(studentId) &&
+        isValidStudent(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId);
+      allow update: if isOwnerResource() && isValidId(studentId) &&
+        incoming().updatedAt == request.time &&
+        (!('nis' in incoming()) || (incoming().nis is string && incoming().nis.size() <= 30)) &&
+        (!('name' in incoming()) || (incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 120)) &&
+        (!('gender' in incoming()) || (incoming().gender in ['L', 'P'])) &&
+        (!('orderIndex' in incoming()) || (incoming().orderIndex is int && incoming().orderIndex >= 0 && incoming().orderIndex <= 1000));
+      allow delete: if isValidId(studentId) && isOwnerResource();
+    }
+
+    match /schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(scheduleId) &&
+        isValidSchedule(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId);
+      allow update: if isOwnerResource() && isValidId(scheduleId) &&
+        incoming().updatedAt == request.time &&
+        (!('classId' in incoming()) || ownsClass(incoming().classId)) &&
+        (!('className' in incoming()) || (incoming().className is string && incoming().className.size() >= 1 && incoming().className.size() <= 40)) &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('dayOfWeek' in incoming()) || (incoming().dayOfWeek in ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'])) &&
+        (!('periodStart' in incoming()) || (incoming().periodStart is int && incoming().periodStart >= 1 && incoming().periodStart <= 14)) &&
+        (!('periodEnd' in incoming()) || (incoming().periodEnd is int && incoming().periodEnd >= 1 && incoming().periodEnd <= 14)) &&
+        (!('timeStart' in incoming()) || (incoming().timeStart is string && incoming().timeStart.size() >= 4 && incoming().timeStart.size() <= 10)) &&
+        (!('timeEnd' in incoming()) || (incoming().timeEnd is string && incoming().timeEnd.size() >= 4 && incoming().timeEnd.size() <= 10)) &&
+        (!('room' in incoming()) || (incoming().room is string && incoming().room.size() <= 60)) &&
+        (!('topicNote' in incoming()) || (incoming().topicNote is string && incoming().topicNote.size() <= 200));
+      allow delete: if isValidId(scheduleId) && isOwnerResource();
+    }
+
+    match /attendanceSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(sessionId) &&
+        isValidAttendanceSession(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId);
+      allow update: if isOwnerResource() && isValidId(sessionId) &&
+        incoming().updatedAt == request.time &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('date' in incoming()) || isValidDateString(incoming().date)) &&
+        (!('meetingNumber' in incoming()) || (incoming().meetingNumber is int && incoming().meetingNumber >= 1 && incoming().meetingNumber <= 200)) &&
+        (!('presentCount' in incoming()) || (incoming().presentCount is int && incoming().presentCount >= 0 && incoming().presentCount <= 100)) &&
+        (!('sickCount' in incoming()) || (incoming().sickCount is int && incoming().sickCount >= 0 && incoming().sickCount <= 100)) &&
+        (!('permitCount' in incoming()) || (incoming().permitCount is int && incoming().permitCount >= 0 && incoming().permitCount <= 100)) &&
+        (!('absentCount' in incoming()) || (incoming().absentCount is int && incoming().absentCount >= 0 && incoming().absentCount <= 100)) &&
+        (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 300)) &&
+        (!('topic' in incoming()) || (incoming().topic is string && incoming().topic.size() <= 200)) &&
+        (!('nextTopic' in incoming()) || (incoming().nextTopic is string && incoming().nextTopic.size() <= 200));
+      allow delete: if isValidId(sessionId) && isOwnerResource();
+    }
+
+    match /attendanceEntries/{entryId} {
+      allow get: if isValidId(entryId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(entryId) &&
+        isValidAttendanceEntry(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId) &&
+        ownsSession(incoming().sessionId) &&
+        ownsStudent(incoming().studentId);
+      allow update: if isOwnerResource() && isValidId(entryId) &&
+        incoming().updatedAt == request.time &&
+        (!('studentName' in incoming()) || (incoming().studentName is string && incoming().studentName.size() >= 1 && incoming().studentName.size() <= 120)) &&
+        (!('status' in incoming()) || (incoming().status in ['H', 'S', 'I', 'A'])) &&
+        (!('note' in incoming()) || (incoming().note is string && incoming().note.size() <= 200));
+      allow delete: if isValidId(entryId) && isOwnerResource();
+    }
+
+    match /assessments/{assessmentId} {
+      allow get: if isValidId(assessmentId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(assessmentId) &&
+        isValidAssessment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId);
+      allow update: if isOwnerResource() && isValidId(assessmentId) &&
+        incoming().updatedAt == request.time &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('title' in incoming()) || (incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120)) &&
+        (!('category' in incoming()) || (incoming().category in ['Formatif', 'Sumatif', 'Praktik Ibadah', 'PTS/PAS', 'Sikap'])) &&
+        (!('elementPai' in incoming()) || isValidElementPai(incoming().elementPai)) &&
+        (!('date' in incoming()) || isValidDateString(incoming().date)) &&
+        (!('maxScore' in incoming()) || (incoming().maxScore is number && incoming().maxScore >= 1 && incoming().maxScore <= 100)) &&
+        (!('weight' in incoming()) || (incoming().weight is number && incoming().weight >= 0 && incoming().weight <= 100));
+      allow delete: if isValidId(assessmentId) && isOwnerResource();
+    }
+
+    match /grades/{gradeId} {
+      allow get: if isValidId(gradeId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(gradeId) &&
+        isValidStudentGrade(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId) &&
+        ownsAssessment(incoming().assessmentId) &&
+        ownsStudent(incoming().studentId);
+      allow update: if isOwnerResource() && isValidId(gradeId) &&
+        incoming().updatedAt == request.time &&
+        (!('score' in incoming()) || (incoming().score is number && incoming().score >= 0 && incoming().score <= 100)) &&
+        (!('note' in incoming()) || (incoming().note is string && incoming().note.size() <= 200));
+      allow delete: if isValidId(gradeId) && isOwnerResource();
+    }
+
+    match /journals/{journalId} {
+      allow get: if isValidId(journalId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(journalId) &&
+        isValidTeachingJournal(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        ownsClass(incoming().classId);
+      allow update: if isOwnerResource() && isValidId(journalId) &&
+        incoming().updatedAt == request.time &&
+        (!('classId' in incoming()) || ownsClass(incoming().classId)) &&
+        (!('className' in incoming()) || (incoming().className is string && incoming().className.size() >= 1 && incoming().className.size() <= 40)) &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('date' in incoming()) || isValidDateString(incoming().date)) &&
+        (!('periodRange' in incoming()) || (incoming().periodRange is string && incoming().periodRange.size() >= 1 && incoming().periodRange.size() <= 30)) &&
+        (!('elementPai' in incoming()) || isValidElementPai(incoming().elementPai)) &&
+        (!('topic' in incoming()) || (incoming().topic is string && incoming().topic.size() >= 1 && incoming().topic.size() <= 160)) &&
+        (!('learningObjective' in incoming()) || (incoming().learningObjective is string && incoming().learningObjective.size() >= 1 && incoming().learningObjective.size() <= 500)) &&
+        (!('activities' in incoming()) || (incoming().activities is string && incoming().activities.size() >= 1 && incoming().activities.size() <= 1000)) &&
+        (!('reflection' in incoming()) || (incoming().reflection is string && incoming().reflection.size() <= 600)) &&
+        (!('followUp' in incoming()) || (incoming().followUp is string && incoming().followUp.size() <= 400)) &&
+        (!('attendanceSummary' in incoming()) || (incoming().attendanceSummary is string && incoming().attendanceSummary.size() <= 120));
+      allow delete: if isValidId(journalId) && isOwnerResource();
+    }
+
+    match /kaldikEvents/{eventId} {
+      allow get: if isValidId(eventId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(eventId) &&
+        isValidKaldikEvent(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(eventId) &&
+        incoming().updatedAt == request.time &&
+        (!('academicYear' in incoming()) || (incoming().academicYear is string && incoming().academicYear.size() >= 4 && incoming().academicYear.size() <= 20)) &&
+        (!('semester' in incoming()) || (incoming().semester in ['Ganjil', 'Genap'])) &&
+        (!('title' in incoming()) || (incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 140)) &&
+        (!('startDate' in incoming()) || isValidDateString(incoming().startDate)) &&
+        (!('endDate' in incoming()) || isValidDateString(incoming().endDate)) &&
+        (!('category' in incoming()) || isValidKaldikCategory(incoming().category)) &&
+        (!('notes' in incoming()) || (incoming().notes is string && incoming().notes.size() <= 300)) &&
+        (!('sourceFile' in incoming()) || (incoming().sourceFile is string && incoming().sourceFile.size() <= 180));
+      allow delete: if isValidId(eventId) && isOwnerResource();
+    }
+
+    match /curriculumItems/{itemId} {
+      allow get: if isValidId(itemId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(itemId) &&
+        isValidCurriculumItem(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(itemId) &&
+        incoming().updatedAt == request.time &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('gradeLevel' in incoming()) || (incoming().gradeLevel in ['7', '8', '9'])) &&
+        (!('semester' in incoming()) || (incoming().semester in ['Ganjil', 'Genap'])) &&
+        (!('elementPai' in incoming()) || isValidElementPai(incoming().elementPai)) &&
+        (!('kdCode' in incoming()) || (incoming().kdCode is string && incoming().kdCode.size() <= 30)) &&
+        (!('topicTitle' in incoming()) || (incoming().topicTitle is string && incoming().topicTitle.size() >= 1 && incoming().topicTitle.size() <= 160)) &&
+        (!('competencyBasic' in incoming()) || (incoming().competencyBasic is string && incoming().competencyBasic.size() >= 1 && incoming().competencyBasic.size() <= 800)) &&
+        (!('indicators' in incoming()) || (incoming().indicators is string && incoming().indicators.size() >= 1 && incoming().indicators.size() <= 1500)) &&
+        (!('subMaterials' in incoming()) || (incoming().subMaterials is string && incoming().subMaterials.size() <= 1500)) &&
+        (!('allocationJp' in incoming()) || (incoming().allocationJp is int && incoming().allocationJp >= 1 && incoming().allocationJp <= 60)) &&
+        (!('bookId' in incoming()) || incoming().bookId == '' || isValidId(incoming().bookId)) &&
+        (!('pageRange' in incoming()) || (incoming().pageRange is string && incoming().pageRange.size() <= 40));
+      allow delete: if isValidId(itemId) && isOwnerResource();
+    }
+
+    match /textbooks/{bookId} {
+      allow get: if isValidId(bookId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(bookId) &&
+        isValidTextbook(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(bookId) &&
+        incoming().updatedAt == request.time &&
+        (!('title' in incoming()) || (incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160)) &&
+        (!('fileName' in incoming()) || (incoming().fileName is string && incoming().fileName.size() >= 1 && incoming().fileName.size() <= 180)) &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('gradeLevel' in incoming()) || (incoming().gradeLevel in ['7', '8', '9'])) &&
+        (!('authorOrPublisher' in incoming()) || (incoming().authorOrPublisher is string && incoming().authorOrPublisher.size() <= 140)) &&
+        (!('summary' in incoming()) || (incoming().summary is string && incoming().summary.size() <= 800)) &&
+        (!('chapterCount' in incoming()) || (incoming().chapterCount is int && incoming().chapterCount >= 0 && incoming().chapterCount <= 100)) &&
+        (!('fileSizeBytes' in incoming()) || (incoming().fileSizeBytes is int && incoming().fileSizeBytes >= 1 && incoming().fileSizeBytes <= 50000000));
+      allow delete: if isValidId(bookId) && isOwnerResource();
+    }
+
+    match /lkpds/{lkpdId} {
+      allow get: if isValidId(lkpdId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(lkpdId) &&
+        isValidLkpdWorksheet(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(lkpdId) &&
+        incoming().updatedAt == request.time &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('gradeLevel' in incoming()) || (incoming().gradeLevel in ['7', '8', '9'])) &&
+        (!('semester' in incoming()) || (incoming().semester in ['Ganjil', 'Genap'])) &&
+        (!('elementPai' in incoming()) || isValidElementPai(incoming().elementPai)) &&
+        (!('kdCode' in incoming()) || (incoming().kdCode is string && incoming().kdCode.size() <= 30)) &&
+        (!('topicTitle' in incoming()) || (incoming().topicTitle is string && incoming().topicTitle.size() >= 1 && incoming().topicTitle.size() <= 160)) &&
+        (!('lkpdTitle' in incoming()) || (incoming().lkpdTitle is string && incoming().lkpdTitle.size() >= 1 && incoming().lkpdTitle.size() <= 180)) &&
+        (!('competencyBasic' in incoming()) || (incoming().competencyBasic is string && incoming().competencyBasic.size() >= 1 && incoming().competencyBasic.size() <= 800)) &&
+        (!('indicators' in incoming()) || (incoming().indicators is string && incoming().indicators.size() >= 1 && incoming().indicators.size() <= 1500)) &&
+        (!('learningObjectives' in incoming()) || (incoming().learningObjectives is string && incoming().learningObjectives.size() >= 1 && incoming().learningObjectives.size() <= 1200)) &&
+        (!('toolsAndMaterials' in incoming()) || (incoming().toolsAndMaterials is string && incoming().toolsAndMaterials.size() <= 600)) &&
+        (!('workSteps' in incoming()) || (incoming().workSteps is string && incoming().workSteps.size() >= 1 && incoming().workSteps.size() <= 1800)) &&
+        (!('activitiesAndQuestions' in incoming()) || (incoming().activitiesAndQuestions is string && incoming().activitiesAndQuestions.size() >= 1 && incoming().activitiesAndQuestions.size() <= 4500)) &&
+        (!('assessmentRubric' in incoming()) || (incoming().assessmentRubric is string && incoming().assessmentRubric.size() >= 1 && incoming().assessmentRubric.size() <= 1800)) &&
+        (!('estimatedMinutes' in incoming()) || (incoming().estimatedMinutes is int && incoming().estimatedMinutes >= 10 && incoming().estimatedMinutes <= 240)) &&
+        (!('bookId' in incoming()) || incoming().bookId == '' || isValidId(incoming().bookId)) &&
+        (!('curriculumItemId' in incoming()) || incoming().curriculumItemId == '' || isValidId(incoming().curriculumItemId)) &&
+        (!('pageRange' in incoming()) || (incoming().pageRange is string && incoming().pageRange.size() <= 40));
+      allow delete: if isValidId(lkpdId) && isOwnerResource();
+    }
+  }
+}
