@@ -7,6 +7,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
+import heicConvert from 'heic-convert';
 import mammoth from 'mammoth';
 
 dotenv.config();
@@ -315,28 +316,91 @@ function detectDocumentFormat(
     return { kind: 'pdf', normalizedMime: 'application/pdf', ext: ext || '.pdf' };
   }
 
+  const hasHeicSignature = (buf?: Buffer): boolean => {
+    if (!buf || buf.length < 12) return false;
+    const boxType = buf.toString('ascii', 4, 8);
+    if (boxType !== 'ftyp') return false;
+    const brand = buf.toString('ascii', 8, 12).toLowerCase();
+    return ['heic', 'heix', 'hevc', 'hevx', 'mif1', 'msf1', 'heis', 'hevm', 'hevs'].includes(brand);
+  };
+
   if (
-    lowerMime === 'image/png' ||
-    lowerMime === 'image/jpeg' ||
-    lowerMime === 'image/jpg' ||
-    lowerMime === 'image/webp' ||
-    lowerMime === 'image/gif' ||
-    lowerMime === 'image/bmp' ||
+    lowerMime === 'image/heic' ||
+    lowerMime === 'image/heif' ||
+    lowerMime === 'image/heic-sequence' ||
+    lowerMime === 'image/heif-sequence' ||
+    ext === '.heic' ||
+    ext === '.heif' ||
+    hasHeicSignature(headBuffer)
+  ) {
+    const isHeif = lowerMime.includes('heif') || ext === '.heif';
+    return {
+      kind: 'image',
+      normalizedMime: isHeif ? 'image/heif' : 'image/heic',
+      ext: ext || (isHeif ? '.heif' : '.heic'),
+    };
+  }
+
+  const isJpegMagic = Boolean(
+    headBuffer && headBuffer.length >= 3 && headBuffer[0] === 0xff && headBuffer[1] === 0xd8 && headBuffer[2] === 0xff
+  );
+  const isPngMagic = Boolean(
+    headBuffer &&
+      headBuffer.length >= 4 &&
+      headBuffer[0] === 0x89 &&
+      headBuffer[1] === 0x50 &&
+      headBuffer[2] === 0x4e &&
+      headBuffer[3] === 0x47
+  );
+  const isWebpMagic = Boolean(
+    headBuffer &&
+      headBuffer.length >= 12 &&
+      headBuffer.toString('ascii', 0, 4) === 'RIFF' &&
+      headBuffer.toString('ascii', 8, 12) === 'WEBP'
+  );
+  const isTiffMagic = Boolean(
+    headBuffer &&
+      headBuffer.length >= 4 &&
+      ((headBuffer[0] === 0x49 && headBuffer[1] === 0x49 && headBuffer[2] === 0x2a && headBuffer[3] === 0x00) ||
+        (headBuffer[0] === 0x4d && headBuffer[1] === 0x4d && headBuffer[2] === 0x00 && headBuffer[3] === 0x2a))
+  );
+
+  if (
+    lowerMime.startsWith('image/') ||
     ext === '.png' ||
     ext === '.jpg' ||
     ext === '.jpeg' ||
+    ext === '.jfif' ||
     ext === '.webp' ||
     ext === '.gif' ||
-    ext === '.bmp'
+    ext === '.bmp' ||
+    ext === '.avif' ||
+    ext === '.tif' ||
+    ext === '.tiff' ||
+    isJpegMagic ||
+    isPngMagic ||
+    isWebpMagic ||
+    isTiffMagic
   ) {
     const normalizedMime =
-      lowerMime === 'image/jpg' || ext === '.jpg' || ext === '.jpeg'
+      lowerMime === 'image/jpg' ||
+      lowerMime === 'image/jpeg' ||
+      ext === '.jpg' ||
+      ext === '.jpeg' ||
+      ext === '.jfif' ||
+      isJpegMagic
         ? 'image/jpeg'
-        : lowerMime === 'image/webp' || ext === '.webp'
+        : lowerMime === 'image/webp' || ext === '.webp' || isWebpMagic
           ? 'image/webp'
-          : lowerMime === 'image/gif' || ext === '.gif'
-            ? 'image/gif'
-            : 'image/png';
+          : lowerMime === 'image/tiff' || ext === '.tif' || ext === '.tiff' || isTiffMagic
+            ? 'image/tiff'
+            : lowerMime === 'image/avif' || ext === '.avif'
+              ? 'image/avif'
+              : lowerMime === 'image/gif' || ext === '.gif'
+                ? 'image/gif'
+                : lowerMime === 'image/bmp' || ext === '.bmp'
+                  ? 'image/bmp'
+                  : 'image/png';
     return { kind: 'image', normalizedMime, ext: ext || '.png' };
   }
 
@@ -1078,6 +1142,28 @@ Aturan ekstraksi wajib:
     estimatedMinutes: number;
   }
 
+  interface ModulAjarDraftOutput {
+    moduleTitle: string;
+    phase: string;
+    meetingCount: number;
+    kompetensiAwal: string;
+    profilPelajar: string;
+    saranaPrasarana: string;
+    targetPesertaDidik: string;
+    modelPembelajaran: string;
+    capaianPembelajaran: string;
+    tujuanPembelajaran: string;
+    pemahamanBermakna: string;
+    pertanyaanPemantik: string;
+    kegiatanPembelajaran: string;
+    asesmen: string;
+    pengayaanRemedial: string;
+    refleksi: string;
+    bahanBacaan: string;
+    glosarium: string;
+    daftarPustaka: string;
+  }
+
   interface TextbookChapterOutput {
     kdCode: string;
     topicTitle: string;
@@ -1089,6 +1175,7 @@ Aturan ekstraksi wajib:
     pageRange: string;
     allocationJp: number;
     lkpd?: LkpdDraftOutput;
+    modulAjar?: ModulAjarDraftOutput;
   }
 
   interface AnalyzedTextbookResponse {
@@ -1300,37 +1387,399 @@ Aturan wajib untuk setiap LKPD:
     });
   }
 
-  async function enrichTextbookWithLkpds(
+  const buildDeterministicModulAjarFallback = (
+    chapter: {
+      kdCode?: string;
+      topicTitle: string;
+      semester?: 'Ganjil' | 'Genap';
+      elementPai?: string;
+      competencyBasic: string;
+      indicators: string;
+      subMaterials?: string;
+      pageRange?: string;
+      allocationJp?: number;
+    },
+    subjectName: string,
+    gradeLevel: string,
+    bookTitle?: string
+  ): ModulAjarDraftOutput => {
+    const cleanTopic = chapter.topicTitle.trim().slice(0, 150) || 'Materi Pembelajaran';
+    const kdLabel = (chapter.kdCode || '').trim();
+    const gradeRoman = gradeLevel === '7' ? 'VII' : gradeLevel === '8' ? 'VIII' : 'IX';
+    const allocationJp = Math.max(1, Math.min(60, Math.round(chapter.allocationJp || 6)));
+    const subLines = (chapter.subMaterials || '')
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^(?:pertemuan\s*\d+\s*[:\-–.]?\s*|\d+[.)]\s*|[•\-*]\s*)/i, '').trim())
+      .filter(Boolean);
+    const indLines = chapter.indicators
+      .split(/\r?\n/)
+      .map((l) => l.replace(/^(?:\d+[.)]\s*|[•\-*]\s*)/, '').trim())
+      .filter(Boolean);
+
+    const effectiveMeetings =
+      subLines.length > 0
+        ? subLines.slice(0, 8)
+        : Array.from(
+            { length: Math.max(2, Math.min(4, Math.round(allocationJp / 2))) },
+            (_, i) =>
+              i === 0
+                ? `Pengenalan Konsep & Dalil: ${cleanTopic}`
+                : i === Math.max(2, Math.min(4, Math.round(allocationJp / 2))) - 1
+                  ? `Penerapan, Refleksi & Evaluasi: ${cleanTopic}`
+                  : `Pendalaman Materi (${i + 1}): ${cleanTopic}`
+          );
+    const meetingCount = effectiveMeetings.length;
+
+    const isAlQuranOnly =
+      subjectName.toLowerCase().includes("al-qur'an") &&
+      !subjectName.toLowerCase().includes('budi pekerti');
+
+    const kegiatanPerMeeting = effectiveMeetings
+      .map((sub, idx) => {
+        const focusInd = indLines[idx] || indLines[0] || chapter.competencyBasic || cleanTopic;
+        return [
+          `=== PERTEMUAN ${idx + 1}: ${sub} ===`,
+          `• Pendahuluan (15 menit): Salam, doa bersama, tadarus singkat, pengecekan kehadiran, apersepsi mengaitkan materi "${sub}", serta penyampaian tujuan pembelajaran.`,
+          `• Kegiatan Inti (60 menit):`,
+          isAlQuranOnly
+            ? `  1. Guru mencontohkan pelafalan makhraj/tajwid terkait "${sub}" secara talaqqi.\n  2. Peserta didik menyimak dan menirukan bacaan secara klasikal maupun berpasangan.\n  3. Eksplorasi dan latihan identifikasi kaidah bacaan sesuai buku ajar${chapter.pageRange ? ` (${chapter.pageRange})` : ''}.\n  4. Umpan balik langsung terhadap kelancaran dan ketepatan bacaan (${focusInd}).`
+            : `  1. Peserta didik mengamati materi "${sub}" dari buku ajar${chapter.pageRange ? ` (${chapter.pageRange})` : ''}.\n  2. Diskusi kelompok menganalisis konsep dan keterkaitan dengan dalil naqli.\n  3. Presentasi temuan kelompok / demonstrasi praktik nilai terkait (${focusInd}).\n  4. Penguatan konsep dan klarifikasi bersama guru.`,
+          `• Penutup (15 menit): Menyimpulkan materi "${sub}", refleksi singkat, informasi materi pertemuan berikutnya, dan doa penutup.`,
+        ].join('\n');
+      })
+      .join('\n\n')
+      .slice(0, 6000);
+
+    const bookCitation = bookTitle
+      ? `"${bookTitle}"${chapter.pageRange ? ` (${chapter.pageRange})` : ''}`
+      : `Buku Paket ${subjectName} Kelas ${gradeRoman}${chapter.pageRange ? ` (${chapter.pageRange})` : ''}`;
+
+    return {
+      moduleTitle: `Modul Ajar ${kdLabel ? `${kdLabel}: ` : ''}${cleanTopic}`.slice(0, 180),
+      phase: `Fase D (SMP Kelas ${gradeRoman})`.slice(0, 40),
+      meetingCount,
+      kompetensiAwal: (isAlQuranOnly
+        ? `Peserta didik telah mengenal huruf hijaiyah dasar dan mampu membaca ayat-ayat pendek Al-Qur’an sebelum mempelajari materi ${cleanTopic}.`
+        : `Peserta didik telah memiliki pengalaman belajar dasar mengenai ajaran Islam dan sikap terpuji yang berkaitan dengan ${cleanTopic}.`
+      ).slice(0, 1000),
+      profilPelajar:
+        'Beriman, bertakwa kepada Tuhan Yang Maha Esa, dan berakhlak mulia; Bernalar kritis; Bergotong royong; Mandiri; serta Profil Pelajar Rahmatan lil ‘Alamin (Taaddub, Qudwah, Tasamuh).'.slice(
+          0,
+          800
+        ),
+      saranaPrasarana: (isAlQuranOnly
+        ? `Mushaf Al-Qur’an / Juz ‘Amma, ${bookCitation}, papan tulis, kartu tajwid/makhraj, audio murattal, dan LKPD.`
+        : `${bookCitation}, Mushaf Al-Qur’an & Terjemah, LCD Proyektor, papan tulis, lembar aktivitas siswa (LKPD).`
+      ).slice(0, 800),
+      targetPesertaDidik: `Peserta didik reguler / tipikal Kelas ${gradeRoman} SMP (dapat diadaptasi untuk pendampingan khusus maupun pengayaan).`.slice(
+        0,
+        400
+      ),
+      modelPembelajaran: (isAlQuranOnly
+        ? 'Talaqqi, Drill & Practice, dan Peer Tutoring (Tatap Muka)'
+        : 'Discovery Learning & Cooperative Learning (Tatap Muka)'
+      ).slice(0, 300),
+      capaianPembelajaran: (chapter.competencyBasic || `Peserta didik memahami dan menerapkan materi ${cleanTopic}.`).slice(
+        0,
+        1500
+      ),
+      tujuanPembelajaran: (indLines.length > 0
+        ? indLines.map((line, idx) => `${idx + 1}. ${line}`).join('\n')
+        : `1. Menjelaskan pokok konsep ${cleanTopic}.\n2. Menerapkan nilai dan keterampilan ${cleanTopic} dalam kehidupan sehari-hari.`
+      ).slice(0, 1500),
+      pemahamanBermakna:
+        `Dengan menguasai materi ${cleanTopic}, peserta didik mampu menumbuhkan kesadaran beragama yang kuat serta menampilkan akhlak mulia dalam lingkungan keluarga, sekolah, dan masyarakat.`.slice(
+          0,
+          1000
+        ),
+      pertanyaanPemantik: [
+        `1. Apa yang kamu ketahui tentang pokok bahasan "${cleanTopic}" dalam kehidupan sehari-hari?`,
+        `2. Mengapa seorang muslim perlu memahami dan mengamalkan nilai yang terkandung dalam ${cleanTopic}?`,
+        `3. Bagaimana langkah nyata yang dapat kita praktikkan di sekolah setelah mempelajari bab ini?`,
+      ]
+        .join('\n')
+        .slice(0, 1000),
+      kegiatanPembelajaran: kegiatanPerMeeting,
+      asesmen: [
+        '1. Asesmen Diagnostik (Awal): Pertanyaan pemantik lisan untuk memetakan pemahaman awal peserta didik.',
+        `2. Asesmen Formatif (Proses): Observasi keaktifan diskusi/praktik, penilaian LKPD, serta catatan kemajuan tiap pertemuan pada ${cleanTopic}.`,
+        '3. Asesmen Sumatif (Akhir Bab): Tes tertulis/lisan/praktik sesuai indikator ketercapaian tujuan pembelajaran (KKTP >= 75).',
+      ]
+        .join('\n')
+        .slice(0, 3500),
+      pengayaanRemedial: [
+        `• Pengayaan: Peserta didik yang telah melampaui KKTP diberi tugas pendalaman analisis dalil/kasus atau menjadi tutor sebaya pada materi ${cleanTopic}.`,
+        '• Remedial: Peserta didik yang belum mencapai KKTP mendapat bimbingan terarah oleh guru dan latihan ulang pada indikator yang belum tuntas.',
+      ]
+        .join('\n')
+        .slice(0, 1500),
+      refleksi: [
+        '• Refleksi Guru: Apakah seluruh tujuan pembelajaran tercapai? Bagian mana yang paling efektif dan perlu diperbaiki pada pertemuan berikutnya?',
+        '• Refleksi Peserta Didik: Apa pemahaman baru yang diperoleh hari ini, dan sikap positif apa yang akan dibiasakan setelah belajar bab ini?',
+      ]
+        .join('\n')
+        .slice(0, 1200),
+      bahanBacaan: [
+        `Sumber Utama: ${bookCitation}.`,
+        `Ringkasan Pokok Materi: ${cleanTopic}`,
+        ...effectiveMeetings.map((s, idx) => `${idx + 1}. ${s}`),
+      ]
+        .join('\n')
+        .slice(0, 2500),
+      glosarium: [
+        `${cleanTopic}: Tema sentral pembelajaran pada ${kdLabel || 'bab ini'} yang menjadi fokus kompetensi peserta didik.`,
+        'KKTP: Kriteria Ketercapaian Tujuan Pembelajaran sebagai acuan ketuntasan belajar.',
+        'Profil Pelajar Pancasila: Karakter unggul peserta didik Indonesia yang beriman, mandiri, bernalar kritis, dan berakhlak mulia.',
+      ]
+        .join('\n')
+        .slice(0, 2000),
+      daftarPustaka: [
+        `1. ${bookTitle ? bookTitle : `Buku Ajar ${subjectName} SMP Kelas ${gradeRoman}`}${chapter.pageRange ? `, hlm. ${chapter.pageRange}` : ''}.`,
+        '2. Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi RI. Panduan Pembelajaran dan Asesmen Pendidikan Agama Islam SMP (Fase D).',
+        '3. Al-Qur’an Al-Karim dan Terjemahnya, Kementerian Agama RI.',
+      ]
+        .join('\n')
+        .slice(0, 1200),
+    };
+  };
+
+  const sanitizeModulAjarDraft = (
+    raw: Partial<ModulAjarDraftOutput> | undefined,
+    fallback: ModulAjarDraftOutput
+  ): ModulAjarDraftOutput => {
+    if (!raw || typeof raw !== 'object') return fallback;
+    const mc = Number(raw.meetingCount);
+    return {
+      moduleTitle: String(raw.moduleTitle || '').trim().slice(0, 180) || fallback.moduleTitle,
+      phase: String(raw.phase || '').trim().slice(0, 40) || fallback.phase,
+      meetingCount: Number.isFinite(mc) ? Math.max(1, Math.min(30, Math.round(mc))) : fallback.meetingCount,
+      kompetensiAwal: String(raw.kompetensiAwal || '').trim().slice(0, 1000) || fallback.kompetensiAwal,
+      profilPelajar: String(raw.profilPelajar || '').trim().slice(0, 800) || fallback.profilPelajar,
+      saranaPrasarana: String(raw.saranaPrasarana || '').trim().slice(0, 800) || fallback.saranaPrasarana,
+      targetPesertaDidik:
+        String(raw.targetPesertaDidik || '').trim().slice(0, 400) || fallback.targetPesertaDidik,
+      modelPembelajaran:
+        String(raw.modelPembelajaran || '').trim().slice(0, 300) || fallback.modelPembelajaran,
+      capaianPembelajaran:
+        String(raw.capaianPembelajaran || '').trim().slice(0, 1500) || fallback.capaianPembelajaran,
+      tujuanPembelajaran:
+        String(raw.tujuanPembelajaran || '').trim().slice(0, 1500) || fallback.tujuanPembelajaran,
+      pemahamanBermakna:
+        String(raw.pemahamanBermakna || '').trim().slice(0, 1000) || fallback.pemahamanBermakna,
+      pertanyaanPemantik:
+        String(raw.pertanyaanPemantik || '').trim().slice(0, 1000) || fallback.pertanyaanPemantik,
+      kegiatanPembelajaran:
+        String(raw.kegiatanPembelajaran || '').trim().slice(0, 6000) || fallback.kegiatanPembelajaran,
+      asesmen: String(raw.asesmen || '').trim().slice(0, 3500) || fallback.asesmen,
+      pengayaanRemedial:
+        String(raw.pengayaanRemedial || '').trim().slice(0, 1500) || fallback.pengayaanRemedial,
+      refleksi: String(raw.refleksi || '').trim().slice(0, 1200) || fallback.refleksi,
+      bahanBacaan: String(raw.bahanBacaan || '').trim().slice(0, 2500) || fallback.bahanBacaan,
+      glosarium: String(raw.glosarium || '').trim().slice(0, 2000) || fallback.glosarium,
+      daftarPustaka: String(raw.daftarPustaka || '').trim().slice(0, 1200) || fallback.daftarPustaka,
+    };
+  };
+
+  async function generateModulAjarsBatchWithAi(
     ai: GoogleGenAI,
-    analyzed: AnalyzedTextbookResponse
+    params: {
+      bookTitle: string;
+      subject: string;
+      gradeLevel: string;
+      chapters: TextbookChapterOutput[];
+      extraContext?: string;
+    }
+  ): Promise<ModulAjarDraftOutput[]> {
+    const { bookTitle, subject, gradeLevel, chapters, extraContext = '' } = params;
+    const isAlQuranOnly =
+      subject.toLowerCase().includes("al-qur'an") &&
+      !subject.toLowerCase().includes('budi pekerti');
+
+    const modulBatchSchema = {
+      type: Type.OBJECT,
+      properties: {
+        modules: {
+          type: Type.ARRAY,
+          items: {
+            type: Type.OBJECT,
+            properties: {
+              chapterIndex: { type: Type.INTEGER },
+              moduleTitle: { type: Type.STRING },
+              phase: { type: Type.STRING },
+              meetingCount: { type: Type.INTEGER },
+              kompetensiAwal: { type: Type.STRING },
+              profilPelajar: { type: Type.STRING },
+              saranaPrasarana: { type: Type.STRING },
+              targetPesertaDidik: { type: Type.STRING },
+              modelPembelajaran: { type: Type.STRING },
+              capaianPembelajaran: { type: Type.STRING },
+              tujuanPembelajaran: { type: Type.STRING },
+              pemahamanBermakna: { type: Type.STRING },
+              pertanyaanPemantik: { type: Type.STRING },
+              kegiatanPembelajaran: { type: Type.STRING },
+              asesmen: { type: Type.STRING },
+              pengayaanRemedial: { type: Type.STRING },
+              refleksi: { type: Type.STRING },
+              bahanBacaan: { type: Type.STRING },
+              glosarium: { type: Type.STRING },
+              daftarPustaka: { type: Type.STRING },
+            },
+            required: [
+              'chapterIndex',
+              'moduleTitle',
+              'phase',
+              'meetingCount',
+              'kompetensiAwal',
+              'profilPelajar',
+              'saranaPrasarana',
+              'targetPesertaDidik',
+              'modelPembelajaran',
+              'capaianPembelajaran',
+              'tujuanPembelajaran',
+              'pemahamanBermakna',
+              'pertanyaanPemantik',
+              'kegiatanPembelajaran',
+              'asesmen',
+              'pengayaanRemedial',
+              'refleksi',
+              'bahanBacaan',
+              'glosarium',
+              'daftarPustaka',
+            ],
+          },
+        },
+      },
+      required: ['modules'],
+    };
+
+    const chaptersPayload = chapters.map((ch, idx) => ({
+      chapterIndex: idx,
+      kdCode: ch.kdCode,
+      topicTitle: ch.topicTitle,
+      semester: ch.semester,
+      elementPai: ch.elementPai,
+      competencyBasic: ch.competencyBasic,
+      indicators: ch.indicators,
+      subMaterials: ch.subMaterials,
+      pageRange: ch.pageRange,
+      allocationJp: ch.allocationJp,
+    }));
+
+    const gradeRoman = gradeLevel === '7' ? 'VII' : gradeLevel === '8' ? 'VIII' : 'IX';
+    const prompt = `Anda adalah ahli kurikulum SMP di Indonesia yang menyusun MODUL AJAR LENGKAP Kurikulum Merdeka (Fase D) siap cetak & unduh berdasarkan buku ajar resmi.
+
+Konteks Buku Ajar:
+- Judul Buku/Sumber: "${bookTitle}"
+- Mata Pelajaran: "${subject}"
+- Jenjang: SMP Kelas ${gradeRoman} (Fase D)
+${
+  isAlQuranOnly
+    ? '- Karakteristik Mapel: Khusus Pendidikan Al-Qur’an (fokus talaqqi, makharijul huruf, tajwid, tartil, tilawah, dan tahfiz).'
+    : '- Karakteristik Mapel: Pendidikan Al-Qur’an dan Budi Pekerti (mencakup dalil naqli, pemahaman keislaman, ibadah, akhlak, dan sejarah peradaban Islam).'
+}
+${extraContext ? `\nKutipan Konteks Isi Buku:\n${extraContext.slice(0, 9000)}\n` : ''}
+Susunlah tepat ${chapters.length} Modul Ajar lengkap (1 modul untuk setiap chapterIndex 0 s.d. ${chapters.length - 1}) dari daftar bab berikut:
+${JSON.stringify(chaptersPayload, null, 2)}
+
+Aturan kualitas wajib per Modul Ajar:
+1. Bahasa Indonesia baku, sistematis, lengkap, dan langsung siap digunakan guru mengajar di kelas maupun diunduh ke Word.
+2. kegiatanPembelajaran: WAJIB merinci langkah pembelajaran (Pendahuluan, Kegiatan Inti, Penutup + estimasi menit) untuk SETIAP PERTEMUAN sesuai jumlah subMaterials / alokasi JP bab tersebut (gunakan header jelas "=== PERTEMUAN 1: ... ===", dst.).
+3. bahanBacaan: WAJIB merujuk judul buku "${bookTitle}" dan nomor halaman (${chapters[0]?.pageRange || 'sesuai bab'}) beserta ringkasan bahan bacaan guru dan siswa.
+4. asesmen: rinci Asesmen Diagnostik, Asesmen Formatif, dan Asesmen Sumatif beserta kriteria penskoran.
+5. glosarium: tulis 3-6 istilah penting dari bab tersebut beserta artinya.
+6. daftarPustaka: sertakan buku sumber "${bookTitle}" dan referensi pendukung yang relevan.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-4-hydrogen',
+      contents: [{ text: prompt }],
+      config: {
+        thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        responseMimeType: 'application/json',
+        responseSchema: modulBatchSchema,
+      },
+    });
+
+    const rawText = response.text || '';
+    const parsed = parseJsonFromModel<{
+      modules?: Array<Partial<ModulAjarDraftOutput> & { chapterIndex?: number }>;
+    }>(rawText);
+
+    const byIndex = new Map<number, Partial<ModulAjarDraftOutput>>();
+    (parsed.modules || []).forEach((m, arrIdx) => {
+      const idx =
+        typeof m.chapterIndex === 'number' && Number.isInteger(m.chapterIndex)
+          ? m.chapterIndex
+          : arrIdx;
+      byIndex.set(idx, m);
+    });
+
+    return chapters.map((ch, idx) => {
+      const fallback = buildDeterministicModulAjarFallback(ch, subject, gradeLevel, bookTitle);
+      return sanitizeModulAjarDraft(byIndex.get(idx), fallback);
+    });
+  }
+
+  async function enrichTextbookWithLkpdsAndModuls(
+    ai: GoogleGenAI,
+    analyzed: AnalyzedTextbookResponse,
+    extraContext = ''
   ): Promise<AnalyzedTextbookResponse> {
-    const CHUNK_SIZE = 5;
+    const CHUNK_SIZE = 4;
     const enrichedChapters = [...analyzed.chapters];
 
     for (let i = 0; i < enrichedChapters.length; i += CHUNK_SIZE) {
       const slice = enrichedChapters.slice(i, i + CHUNK_SIZE);
-      try {
-        const generated = await generateLkpdsBatchWithAi(ai, {
+      const [lkpdRes, modulRes] = await Promise.allSettled([
+        generateLkpdsBatchWithAi(ai, {
           bookTitle: analyzed.bookTitle,
           subject: analyzed.detectedSubject,
           gradeLevel: analyzed.detectedGradeLevel,
           chapters: slice,
-        });
-        slice.forEach((ch, idx) => {
-          enrichedChapters[i + idx] = {
-            ...ch,
-            lkpd: generated[idx] || buildDeterministicLkpdFallback(ch, analyzed.detectedSubject, analyzed.detectedGradeLevel),
-          };
-        });
-      } catch (err) {
-        console.warn(`[LKPD Batch ${i}-${i + slice.length}] Menggunakan templat fallback terstruktur:`, err);
-        slice.forEach((ch, idx) => {
-          enrichedChapters[i + idx] = {
-            ...ch,
-            lkpd: buildDeterministicLkpdFallback(ch, analyzed.detectedSubject, analyzed.detectedGradeLevel),
-          };
-        });
-      }
+          extraContext,
+        }),
+        generateModulAjarsBatchWithAi(ai, {
+          bookTitle: analyzed.bookTitle,
+          subject: analyzed.detectedSubject,
+          gradeLevel: analyzed.detectedGradeLevel,
+          chapters: slice,
+          extraContext,
+        }),
+      ]);
+
+      const generatedLkpds =
+        lkpdRes.status === 'fulfilled'
+          ? lkpdRes.value
+          : slice.map((ch) =>
+              buildDeterministicLkpdFallback(ch, analyzed.detectedSubject, analyzed.detectedGradeLevel)
+            );
+      const generatedModuls =
+        modulRes.status === 'fulfilled'
+          ? modulRes.value
+          : slice.map((ch) =>
+              buildDeterministicModulAjarFallback(
+                ch,
+                analyzed.detectedSubject,
+                analyzed.detectedGradeLevel,
+                analyzed.bookTitle
+              )
+            );
+
+      slice.forEach((ch, idx) => {
+        enrichedChapters[i + idx] = {
+          ...ch,
+          lkpd:
+            generatedLkpds[idx] ||
+            buildDeterministicLkpdFallback(ch, analyzed.detectedSubject, analyzed.detectedGradeLevel),
+          modulAjar:
+            generatedModuls[idx] ||
+            buildDeterministicModulAjarFallback(
+              ch,
+              analyzed.detectedSubject,
+              analyzed.detectedGradeLevel,
+              analyzed.bookTitle
+            ),
+        };
+      });
     }
 
     return {
@@ -1806,7 +2255,11 @@ INSTRUKSI RINGKAS (WAJIB): Dokumen ini cukup panjang. Tulis deskripsi setiap bab
         );
       }
 
-      return await enrichTextbookWithLkpds(ai, analyzedResult);
+      return await enrichTextbookWithLkpdsAndModuls(
+        ai,
+        analyzedResult,
+        extractedTextFallback || extractedOfficeOrText
+      );
     } finally {
       if (uploadedRemoteName) {
         await ai.files.delete({ name: uploadedRemoteName }).catch(() => undefined);
@@ -2293,6 +2746,900 @@ INSTRUKSI RINGKAS (WAJIB): Dokumen ini cukup panjang. Tulis deskripsi setiap bab
       res.json({
         lkpd: buildDeterministicLkpdFallback(chapterObj, subject, gradeLevel),
       });
+    }
+  });
+
+  app.post('/api/modul-ajar/generate', async (req: Request, res: Response) => {
+    const uid = await verifyBearerUid(req, res);
+    if (!uid) return;
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(500).json({ error: 'Layanan pembuat Modul Ajar belum dikonfigurasi pada server.' });
+      return;
+    }
+
+    const body = req.body as {
+      bookId?: unknown;
+      bookTitle?: unknown;
+      subject?: unknown;
+      gradeLevel?: unknown;
+      chapters?: unknown;
+      semester?: unknown;
+      elementPai?: unknown;
+      kdCode?: unknown;
+      topicTitle?: unknown;
+      competencyBasic?: unknown;
+      indicators?: unknown;
+      subMaterials?: unknown;
+      allocationJp?: unknown;
+      pageRange?: unknown;
+    };
+
+    const subject =
+      typeof body.subject === 'string' && body.subject.trim()
+        ? body.subject.trim().slice(0, 100)
+        : "Pendidikan Al-Qur'an dan Budi Pekerti";
+    const gradeLevel =
+      body.gradeLevel === '8' || body.gradeLevel === '9' ? body.gradeLevel : '7';
+    const bookId = typeof body.bookId === 'string' ? body.bookId.trim().slice(0, 120) : '';
+    const storedMeta = bookId ? readTextbookMeta(uid, bookId) : null;
+    const bookTitle =
+      typeof body.bookTitle === 'string' && body.bookTitle.trim()
+        ? body.bookTitle.trim().slice(0, 160)
+        : storedMeta?.fileName || 'Buku Ajar Kurikulum Merdeka';
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    // Mode A: Pembuatan massal seluruh bab dari buku ajar
+    if (Array.isArray(body.chapters) && body.chapters.length > 0) {
+      const sanitizedChapters: TextbookChapterOutput[] = body.chapters
+        .slice(0, 30)
+        .map((rawCh, idx) => {
+          const ch = (rawCh || {}) as Record<string, unknown>;
+          const tTitle =
+            typeof ch.topicTitle === 'string' && ch.topicTitle.trim()
+              ? ch.topicTitle.trim().slice(0, 160)
+              : `Materi Bab ${idx + 1}`;
+          const el = (ALLOWED_PAI_ELEMENTS as readonly string[]).includes(String(ch.elementPai || ''))
+            ? (ch.elementPai as (typeof ALLOWED_PAI_ELEMENTS)[number])
+            : 'Umum';
+          const sem: 'Ganjil' | 'Genap' = ch.semester === 'Genap' ? 'Genap' : 'Ganjil';
+          const jpNum = Number(ch.allocationJp);
+          return {
+            kdCode: typeof ch.kdCode === 'string' ? ch.kdCode.trim().slice(0, 30) : `Bab ${idx + 1}`,
+            topicTitle: tTitle,
+            semester: sem,
+            elementPai: el,
+            competencyBasic:
+              typeof ch.competencyBasic === 'string' && ch.competencyBasic.trim()
+                ? ch.competencyBasic.trim().slice(0, 800)
+                : `Memahami dan menerapkan materi ${tTitle}.`,
+            indicators:
+              typeof ch.indicators === 'string' && ch.indicators.trim()
+                ? ch.indicators.trim().slice(0, 1500)
+                : `1. Memahami konsep ${tTitle}.`,
+            subMaterials: typeof ch.subMaterials === 'string' ? ch.subMaterials.trim().slice(0, 1500) : '',
+            pageRange: typeof ch.pageRange === 'string' ? ch.pageRange.trim().slice(0, 40) : '',
+            allocationJp: Number.isFinite(jpNum) ? Math.max(1, Math.min(60, Math.round(jpNum))) : 6,
+          };
+        });
+
+      const extraText = storedMeta?.extractedText?.slice(0, 9000) || '';
+      const out: ModulAjarDraftOutput[] = [];
+      const CHUNK = 4;
+      for (let i = 0; i < sanitizedChapters.length; i += CHUNK) {
+        const slice = sanitizedChapters.slice(i, i + CHUNK);
+        try {
+          const batchOut = await generateModulAjarsBatchWithAi(ai, {
+            bookTitle,
+            subject,
+            gradeLevel,
+            chapters: slice,
+            extraContext: extraText,
+          });
+          out.push(...batchOut);
+        } catch (err) {
+          console.warn('[Modul Ajar Bulk Generate] Fallback batch:', err);
+          out.push(
+            ...slice.map((ch) =>
+              buildDeterministicModulAjarFallback(ch, subject, gradeLevel, bookTitle)
+            )
+          );
+        }
+      }
+      res.json({ modulAjars: out });
+      return;
+    }
+
+    // Mode B: Pembuatan tunggal untuk 1 bab
+    const topicTitle = typeof body.topicTitle === 'string' ? body.topicTitle.trim().slice(0, 160) : '';
+    if (!topicTitle) {
+      res.status(400).json({ error: 'Judul materi pokok wajib diisi untuk menyusun Modul Ajar.' });
+      return;
+    }
+
+    const semester: 'Ganjil' | 'Genap' = body.semester === 'Genap' ? 'Genap' : 'Ganjil';
+    const elementPai = (ALLOWED_PAI_ELEMENTS as readonly string[]).includes(String(body.elementPai || ''))
+      ? (body.elementPai as (typeof ALLOWED_PAI_ELEMENTS)[number])
+      : 'Umum';
+    const kdCode = typeof body.kdCode === 'string' ? body.kdCode.trim().slice(0, 30) : 'Bab';
+    const competencyBasic =
+      typeof body.competencyBasic === 'string' ? body.competencyBasic.trim().slice(0, 800) : '';
+    const indicators =
+      typeof body.indicators === 'string' ? body.indicators.trim().slice(0, 1500) : '';
+    const subMaterials =
+      typeof body.subMaterials === 'string' ? body.subMaterials.trim().slice(0, 1500) : '';
+    const pageRange = typeof body.pageRange === 'string' ? body.pageRange.trim().slice(0, 40) : '';
+    const allocationJp =
+      typeof body.allocationJp === 'number' && Number.isFinite(body.allocationJp)
+        ? Math.max(1, Math.min(60, Math.round(body.allocationJp)))
+        : 6;
+
+    let extraContext = '';
+    if (storedMeta?.extractedText) {
+      const text = storedMeta.extractedText;
+      const lowerText = text.toLowerCase();
+      const searchKeyword = topicTitle.split(/\s+/).slice(0, 3).join(' ').toLowerCase();
+      const matchIdx = searchKeyword ? lowerText.indexOf(searchKeyword) : -1;
+      extraContext =
+        matchIdx >= 0
+          ? text.slice(Math.max(0, matchIdx - 600), matchIdx + 8000)
+          : text.slice(0, 8000);
+    }
+
+    const chapterObj: TextbookChapterOutput = {
+      kdCode,
+      topicTitle,
+      semester,
+      elementPai,
+      competencyBasic: competencyBasic || `Memahami dan menerapkan materi ${topicTitle}.`,
+      indicators: indicators || `1. Memahami konsep dan penerapan ${topicTitle}.`,
+      subMaterials,
+      pageRange,
+      allocationJp,
+    };
+
+    try {
+      const [generated] = await generateModulAjarsBatchWithAi(ai, {
+        bookTitle: bookId ? bookTitle : topicTitle,
+        subject,
+        gradeLevel,
+        chapters: [chapterObj],
+        extraContext,
+      });
+      res.json({ modulAjar: generated });
+    } catch (err) {
+      console.warn('[Modul Ajar Generate] Menggunakan fallback setelah error:', err);
+      res.json({
+        modulAjar: buildDeterministicModulAjarFallback(chapterObj, subject, gradeLevel, bookTitle),
+      });
+    }
+  });
+
+  interface ServerAnswerKeyItem {
+    number: number;
+    answer: string;
+    questionType: 'pg' | 'isian' | 'uraian';
+  }
+
+  const extractMcqLetter = (rawVal: string): string | null => {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return null;
+    const direct = trimmed.match(/^\(?([A-Ea-e])\)?[\s.):\-/]?$/);
+    if (direct) return direct[1].toUpperCase();
+    const prefixed = trimmed.match(/^(?:pilihan|opsi|jawaban)?\s*\(?([A-Ea-e])\)?(?:[.)\-:\s]|$)/i);
+    if (prefixed) {
+      const candidate = prefixed[1].toUpperCase();
+      // Only treat as MCQ letter if the string isn't a long Indonesian word starting with A-E
+      if (trimmed.length === 1 || /^[\s(]*[A-Ea-e][).:\-\s]/.test(trimmed)) {
+        return candidate;
+      }
+    }
+    return null;
+  };
+
+  const parseAnswerKeyItemsFromText = (rawText: string): ServerAnswerKeyItem[] => {
+    const map = new Map<number, ServerAnswerKeyItem>();
+    const normalized = rawText.replace(/\r\n/g, '\n').trim();
+    if (!normalized) return [];
+
+    // Coba pola per token ber-nomor (mis: "1.A 2.B 3.C" atau per baris "1. Jawaban")
+    const lines = normalized.split(/\n+/);
+    const multiPerLineRegex = /(?:^|[\s,;|])(\d{1,3})\s*[.):\-=]?\s*([A-Ea-e])(?=$|[\s,;|.])/g;
+
+    for (const line of lines) {
+      const cleanLine = line.trim();
+      if (!cleanLine) continue;
+
+      const matches = Array.from(cleanLine.matchAll(multiPerLineRegex));
+      if (matches.length >= 2) {
+        for (const m of matches) {
+          const num = Number(m[1]);
+          if (num >= 1 && num <= 200) {
+            map.set(num, {
+              number: num,
+              answer: m[2].toUpperCase(),
+              questionType: 'pg',
+            });
+          }
+        }
+        continue;
+      }
+
+      const singleLineMatch = cleanLine.match(/^(\d{1,3})\s*[.):\-=]\s*(.+)$/);
+      if (singleLineMatch) {
+        const num = Number(singleLineMatch[1]);
+        const ans = singleLineMatch[2].trim().slice(0, 160);
+        if (num >= 1 && num <= 200 && ans) {
+          const letter = extractMcqLetter(ans);
+          map.set(num, {
+            number: num,
+            answer: letter && ans.length <= 4 ? letter : ans,
+            questionType: letter ? 'pg' : ans.length > 35 ? 'uraian' : 'isian',
+          });
+        }
+        continue;
+      }
+
+      if (matches.length === 1) {
+        const num = Number(matches[0][1]);
+        if (num >= 1 && num <= 200) {
+          map.set(num, {
+            number: num,
+            answer: matches[0][2].toUpperCase(),
+            questionType: 'pg',
+          });
+        }
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => a.number - b.number);
+  };
+
+  const normalizeExamImageForGemini = async (
+    fileBuffer: Buffer,
+    normalizedMime: string,
+    cleanB64: string
+  ): Promise<{ mimeType: string; data: string }> => {
+    if (normalizedMime === 'image/heic' || normalizedMime === 'image/heif') {
+      try {
+        const converted = await heicConvert({
+          buffer: fileBuffer,
+          format: 'JPEG',
+          quality: 0.9,
+        });
+        return {
+          mimeType: 'image/jpeg',
+          data: Buffer.from(converted).toString('base64'),
+        };
+      } catch {
+        // Fallback ke dukungan native HEIC/HEIF milik Gemini jika konverter mengalami varian tertentu
+        return { mimeType: normalizedMime, data: cleanB64 };
+      }
+    }
+
+    if (
+      normalizedMime === 'image/jpeg' ||
+      normalizedMime === 'image/png' ||
+      normalizedMime === 'image/webp'
+    ) {
+      return { mimeType: normalizedMime, data: cleanB64 };
+    }
+
+    return { mimeType: normalizedMime, data: cleanB64 };
+  };
+
+  app.post('/api/exam-grader/parse-key', async (req: Request, res: Response) => {
+    const uid = await verifyBearerUid(req, res);
+    if (!uid) return;
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(500).json({ error: 'Layanan pembaca kunci jawaban AI belum dikonfigurasi pada server.' });
+      return;
+    }
+
+    const body = req.body as {
+      fileName?: unknown;
+      mimeType?: unknown;
+      dataBase64?: unknown;
+      extractedTextFallback?: unknown;
+      extractedPageImages?: unknown;
+      subject?: unknown;
+      examTitle?: unknown;
+    };
+
+    const fileName = typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 180) : 'kunci_jawaban';
+    const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+    const rawB64 = typeof body.dataBase64 === 'string' ? body.dataBase64.trim() : '';
+    const cleanB64 = rawB64.replace(/^data:[^;]+;base64,/, '');
+    const extractedTextFallback =
+      typeof body.extractedTextFallback === 'string'
+        ? body.extractedTextFallback.trim().slice(0, MAX_TEXT_CHARS)
+        : '';
+    const extractedPageImages = Array.isArray(body.extractedPageImages)
+      ? body.extractedPageImages
+          .filter(
+            (img): img is { pageNum?: number; base64Jpeg: string } =>
+              Boolean(
+                img &&
+                  typeof img === 'object' &&
+                  typeof (img as { base64Jpeg?: unknown }).base64Jpeg === 'string' &&
+                  (img as { base64Jpeg: string }).base64Jpeg.length > 0
+              )
+          )
+          .slice(0, 8)
+      : [];
+
+    if (!cleanB64 && !extractedTextFallback && extractedPageImages.length === 0) {
+      res.status(400).json({ error: 'File kunci jawaban belum dipilih.' });
+      return;
+    }
+
+    const fileBuffer = cleanB64 ? Buffer.from(cleanB64, 'base64') : Buffer.alloc(0);
+    if (fileBuffer.length > 15 * 1024 * 1024 && !extractedTextFallback && extractedPageImages.length === 0) {
+      res.status(400).json({ error: 'Ukuran file kunci jawaban maksimal 15 MB.' });
+      return;
+    }
+
+    const detected = detectDocumentFormat(fileName, rawMime, fileBuffer);
+    let officeOrTextContent = extractedTextFallback;
+
+    if (
+      !officeOrTextContent &&
+      fileBuffer.length > 0 &&
+      (detected.kind === 'docx' ||
+        detected.kind === 'xlsx' ||
+        detected.kind === 'pptx' ||
+        detected.kind === 'text')
+    ) {
+      try {
+        officeOrTextContent = await extractReadableTextByKind(fileBuffer, detected.kind, detected.ext);
+      } catch {
+        officeOrTextContent = '';
+      }
+    }
+
+    const subject =
+      typeof body.subject === 'string' && body.subject.trim()
+        ? body.subject.trim().slice(0, 100)
+        : "Pendidikan Al-Qur'an dan Budi Pekerti";
+    const examTitleHint =
+      typeof body.examTitle === 'string' ? body.examTitle.trim().slice(0, 140) : '';
+
+    const promptParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+
+    if (detected.kind === 'image' && cleanB64) {
+      const normalizedImg = await normalizeExamImageForGemini(fileBuffer, detected.normalizedMime, cleanB64);
+      promptParts.push({
+        inlineData: {
+          mimeType: normalizedImg.mimeType,
+          data: normalizedImg.data,
+        },
+      });
+    } else if (detected.kind === 'pdf') {
+      if (extractedPageImages.length > 0) {
+        extractedPageImages.forEach((img) => {
+          promptParts.push({
+            inlineData: { mimeType: 'image/jpeg', data: img.base64Jpeg },
+          });
+        });
+      } else if (cleanB64 && fileBuffer.length <= 12 * 1024 * 1024) {
+        promptParts.push({
+          inlineData: { mimeType: 'application/pdf', data: cleanB64 },
+        });
+      }
+    }
+
+    const instruction = [
+      `Ekstrak seluruh KUNCI JAWABAN resmi dari dokumen/foto guru berikut untuk mata pelajaran "${subject}".`,
+      examTitleHint ? `Konteks judul ulangan: "${examTitleHint}".` : '',
+      'Aturan ekstraksi super teliti:',
+      '1. Baca semua nomor soal secara berurutan (1, 2, 3, dst.), termasuk jika disajikan dalam beberapa kolom atau tabel.',
+      '2. Jika soal berbentuk Pilihan Ganda (PG), tulis huruf pilihan yang benar dengan rapi (mis. "A", "B", "C", "D", atau "E"). Jika kunci juga mencantumkan teks pilihan, utamakan huruf kapital opsi yang benar pada field answer jika jelas berupa PG, atau tulis jawaban singkat/poin inti untuk isian/uraian.',
+      '3. Tentukan questionType persis salah satu dari: "pg", "isian", atau "uraian".',
+      '4. Isi detectedTitle dengan judul ulangan/dokumen jika tampak pada header, atau kosongkan "" jika tidak ada.',
+      '5. Jangan melewatkan nomor apa pun yang terlihat pada kunci jawaban.',
+      officeOrTextContent ? `\nTEKS DOKUMEN KUNCI JAWABAN:\n${officeOrTextContent.slice(0, 45000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    promptParts.push({ text: instruction });
+
+    if (
+      promptParts.length === 1 &&
+      !officeOrTextContent &&
+      detected.kind !== 'image' &&
+      detected.kind !== 'pdf'
+    ) {
+      res.status(400).json({
+        error: 'Format file kunci jawaban tidak terbaca. Gunakan foto (JPG/PNG/HEIC/WEBP/TIFF), PDF, Word (.docx), Excel (.xlsx), atau teks.',
+      });
+      return;
+    }
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: promptParts,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              detectedTitle: { type: Type.STRING },
+              totalQuestions: { type: Type.INTEGER },
+              items: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    number: { type: Type.INTEGER },
+                    answer: { type: Type.STRING },
+                    questionType: {
+                      type: Type.STRING,
+                      enum: ['pg', 'isian', 'uraian'],
+                    },
+                  },
+                  required: ['number', 'answer', 'questionType'],
+                },
+              },
+            },
+            required: ['detectedTitle', 'totalQuestions', 'items'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(response.text || '{}') as {
+        detectedTitle?: unknown;
+        totalQuestions?: unknown;
+        items?: unknown;
+      };
+
+      const rawItems = Array.isArray(parsed.items) ? parsed.items.slice(0, 200) : [];
+      const itemMap = new Map<number, ServerAnswerKeyItem>();
+
+      rawItems.forEach((raw, idx) => {
+        const obj = (raw || {}) as Record<string, unknown>;
+        const num = Number(obj.number);
+        const qNum = Number.isFinite(num) && num >= 1 && num <= 200 ? Math.round(num) : idx + 1;
+        const rawAns = typeof obj.answer === 'string' ? obj.answer.trim().slice(0, 160) : '';
+        const qType =
+          obj.questionType === 'isian' || obj.questionType === 'uraian' ? obj.questionType : 'pg';
+        const letter = qType === 'pg' ? extractMcqLetter(rawAns) : null;
+        const cleanAnswer = letter || rawAns || '-';
+        itemMap.set(qNum, {
+          number: qNum,
+          answer: cleanAnswer,
+          questionType: qType,
+        });
+      });
+
+      const items = Array.from(itemMap.values()).sort((a, b) => a.number - b.number);
+      if (items.length === 0) {
+        res.status(422).json({
+          error: 'Kunci jawaban tidak terbaca dari file. Pastikan nomor soal dan jawabannya terlihat jelas.',
+        });
+        return;
+      }
+
+      const formattedKeyText = items
+        .map((it) => `${it.number}. ${it.answer}`)
+        .join('\n')
+        .slice(0, 4000);
+
+      res.json({
+        result: {
+          detectedTitle:
+            typeof parsed.detectedTitle === 'string' ? parsed.detectedTitle.trim().slice(0, 140) : '',
+          totalQuestions: Math.max(
+            items.length,
+            Math.min(200, Math.round(Number(parsed.totalQuestions) || items.length))
+          ),
+          items,
+          formattedKeyText,
+        },
+      });
+    } catch (err) {
+      const mapped = mapPdfErrorToHttp(
+        err,
+        'Gagal membaca file kunci jawaban. Pastikan foto/dokumen jelas dan tidak terproteksi kata sandi.'
+      );
+      res.status(mapped.status).json({ error: mapped.error });
+    }
+  });
+
+  app.post('/api/exam-grader/scan', async (req: Request, res: Response) => {
+    const uid = await verifyBearerUid(req, res);
+    if (!uid) return;
+
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      res.status(500).json({ error: 'Layanan pemeriksa ulangan AI belum dikonfigurasi pada server.' });
+      return;
+    }
+
+    const body = req.body as {
+      imageBase64?: unknown;
+      dataBase64?: unknown;
+      fileName?: unknown;
+      mimeType?: unknown;
+      extractedTextFallback?: unknown;
+      extractedPageImages?: unknown;
+      examTitle?: unknown;
+      subject?: unknown;
+      scoringMode?: unknown;
+      pointsPerCorrect?: unknown;
+      questionCountHint?: unknown;
+      answerKey?: unknown;
+      answerKeyItems?: unknown;
+      kkm?: unknown;
+    };
+
+    const fileName = typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 180) : '';
+    const rawMime = typeof body.mimeType === 'string' ? body.mimeType.trim().toLowerCase() : '';
+    const rawB64 =
+      typeof body.dataBase64 === 'string' && body.dataBase64.trim()
+        ? body.dataBase64.trim()
+        : typeof body.imageBase64 === 'string'
+          ? body.imageBase64.trim()
+          : '';
+    const cleanB64 = rawB64.replace(/^data:[^;]+;base64,/, '');
+    const extractedTextFallback =
+      typeof body.extractedTextFallback === 'string'
+        ? body.extractedTextFallback.trim().slice(0, MAX_TEXT_CHARS)
+        : '';
+    const extractedPageImages = Array.isArray(body.extractedPageImages)
+      ? body.extractedPageImages
+          .filter(
+            (img): img is { pageNum?: number; base64Jpeg: string } =>
+              Boolean(
+                img &&
+                  typeof img === 'object' &&
+                  typeof (img as { base64Jpeg?: unknown }).base64Jpeg === 'string' &&
+                  (img as { base64Jpeg: string }).base64Jpeg.length > 0
+              )
+          )
+          .slice(0, 8)
+      : [];
+
+    if (!cleanB64 && !extractedTextFallback && extractedPageImages.length === 0) {
+      res.status(400).json({ error: 'File atau foto lembar ulangan belum dipilih.' });
+      return;
+    }
+
+    const fileBuffer = cleanB64 ? Buffer.from(cleanB64, 'base64') : Buffer.alloc(0);
+    if (fileBuffer.length > 15 * 1024 * 1024 && !extractedTextFallback && extractedPageImages.length === 0) {
+      res.status(400).json({
+        error: 'Ukuran file lembar ulangan maksimal 15 MB.',
+      });
+      return;
+    }
+
+    const detected = detectDocumentFormat(fileName || 'lembar_ulangan.jpg', rawMime, fileBuffer);
+    let officeOrTextContent = extractedTextFallback;
+
+    if (
+      !officeOrTextContent &&
+      fileBuffer.length > 0 &&
+      (detected.kind === 'docx' ||
+        detected.kind === 'xlsx' ||
+        detected.kind === 'pptx' ||
+        detected.kind === 'text')
+    ) {
+      try {
+        officeOrTextContent = await extractReadableTextByKind(fileBuffer, detected.kind, detected.ext);
+      } catch {
+        officeOrTextContent = '';
+      }
+    }
+
+    const examTitle =
+      typeof body.examTitle === 'string' && body.examTitle.trim()
+        ? body.examTitle.trim().slice(0, 140)
+        : 'Ulangan Harian';
+    const subject =
+      typeof body.subject === 'string' && body.subject.trim()
+        ? body.subject.trim().slice(0, 100)
+        : "Pendidikan Al-Qur'an dan Budi Pekerti";
+    const scoringMode = body.scoringMode === 'auto_100' ? 'auto_100' : 'per_question';
+    const rawPts = Number(body.pointsPerCorrect);
+    const pointsPerCorrect =
+      Number.isFinite(rawPts) && rawPts > 0 ? Math.min(100, Math.max(0.1, rawPts)) : 10;
+    const rawHint = Number(body.questionCountHint);
+    const questionCountHint =
+      Number.isFinite(rawHint) && rawHint > 0 ? Math.min(200, Math.round(rawHint)) : 0;
+    const answerKey = typeof body.answerKey === 'string' ? body.answerKey.trim().slice(0, 4000) : '';
+    const rawKkm = Number(body.kkm);
+    const kkm = Number.isFinite(rawKkm) ? Math.min(100, Math.max(0, rawKkm)) : 75;
+
+    // Susun Master Key terstruktur dari payload atau parsing teks kunci
+    const structuredKeyItems: ServerAnswerKeyItem[] = [];
+    if (Array.isArray(body.answerKeyItems) && body.answerKeyItems.length > 0) {
+      const seenNums = new Set<number>();
+      body.answerKeyItems.slice(0, 200).forEach((rawIt, idx) => {
+        const obj = (rawIt || {}) as Record<string, unknown>;
+        const num = Number(obj.number);
+        const qNum = Number.isFinite(num) && num >= 1 && num <= 200 ? Math.round(num) : idx + 1;
+        const ans = typeof obj.answer === 'string' ? obj.answer.trim().slice(0, 160) : '';
+        if (ans && !seenNums.has(qNum)) {
+          seenNums.add(qNum);
+          const qType =
+            obj.questionType === 'isian' || obj.questionType === 'uraian'
+              ? obj.questionType
+              : extractMcqLetter(ans)
+                ? 'pg'
+                : 'isian';
+          structuredKeyItems.push({ number: qNum, answer: ans, questionType: qType });
+        }
+      });
+      structuredKeyItems.sort((a, b) => a.number - b.number);
+    } else if (answerKey) {
+      structuredKeyItems.push(...parseAnswerKeyItemsFromText(answerKey));
+    }
+
+    const effectiveCountHint = Math.max(
+      questionCountHint,
+      structuredKeyItems.length > 0 ? structuredKeyItems[structuredKeyItems.length - 1].number : 0
+    );
+
+    const formattedMasterKeyPrompt =
+      structuredKeyItems.length > 0
+        ? structuredKeyItems.map((k) => `${k.number}. ${k.answer}`).join('\n')
+        : answerKey;
+
+    const ai = new GoogleGenAI({
+      apiKey,
+      httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    });
+
+    const promptText = [
+      `Anda adalah sistem koreksi lembar jawaban ulangan siswa SMP berpresisi tinggi untuk mata pelajaran "${subject}" (Judul Ulangan: "${examTitle}").`,
+      'Periksa lembar jawaban siswa pada foto/dokumen berikut dengan kecermatan maksimal dan keluarkan JSON sesuai skema.',
+      'Instruksi ketelitian tinggi:',
+      '1. Baca nama siswa (studentNameDetected) dan nama kelas (classDetected) pada bagian atas lembar jawaban. Kosongkan "" jika tidak terlihat.',
+      effectiveCountHint > 0
+        ? `2. Pastikan SEMUA nomor soal dari 1 sampai ${effectiveCountHint} diperiksa berurutan tanpa melompati satu nomor pun (periksa kolom kiri, kolom kanan, atau kotak LJK secara sistematis).`
+        : '2. Identifikasi semua nomor soal yang tampak pada lembar jawaban secara berurutan (termasuk tata letak multi-kolom).',
+      formattedMasterKeyPrompt
+        ? [
+            '3. KUNCI JAWABAN MASTER RESMI DARI GURU TELAH TERINTEGRASI:',
+            formattedMasterKeyPrompt,
+            'TUGAS UTAMA ANDA:',
+            '- Untuk setiap nomor soal, baca jawaban yang benar-benar dipilih/ditulis siswa (lingkaran, silang X, centang, garis bawah, atau tulisan tangan/ketikan).',
+            '- Jika siswa mencoret satu pilihan lalu memilih/melingkari pilihan lain, ambil pilihan akhir siswa dan beri catatan singkat "Koreksi coretan" di field note.',
+            '- Jika siswa tidak menjawab nomor tertentu, isi studentAnswer dengan "" dan status "kosong".',
+            '- Untuk soal Pilihan Ganda, tulis huruf opsi jawaban siswa dengan jelas di studentAnswer (mis. "A", "B", "C", "D", atau "E").',
+            '- Bandingkan tepat terhadap Kunci Jawaban Master di atas; tulis kunci resmi ke correctAnswer.',
+          ].join('\n')
+        : '3. Tidak ada kunci jawaban tertulis dari guru. Jika lembar sudah memiliki tanda koreksi guru (centang/silang/skor) ikuti tanda tersebut secara presisi; jika belum ada, evaluasi setiap jawaban siswa secara objektif. Jika gambar buram/ragu, beri status "perlu_cek".',
+      '4. Gunakan status persis salah satu dari: "benar", "salah", "kosong", atau "perlu_cek".',
+      '5. Tulis ringkasan singkat (summaryNote, 1-2 kalimat bahasa Indonesia) mengenai capaian siswa dan nomor yang perlu diperhatikan.',
+      officeOrTextContent ? `\nTEKS LEMBAR JAWABAN SISWA:\n${officeOrTextContent.slice(0, 45000)}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const scanParts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }> = [];
+
+    if (detected.kind === 'pdf') {
+      if (extractedPageImages.length > 0) {
+        extractedPageImages.forEach((img) => {
+          scanParts.push({
+            inlineData: { mimeType: 'image/jpeg', data: img.base64Jpeg },
+          });
+        });
+      } else if (cleanB64 && fileBuffer.length <= 12 * 1024 * 1024) {
+        scanParts.push({
+          inlineData: { mimeType: 'application/pdf', data: cleanB64 },
+        });
+      }
+    } else if (detected.kind === 'image' && cleanB64) {
+      const normalizedImg = await normalizeExamImageForGemini(fileBuffer, detected.normalizedMime, cleanB64);
+      scanParts.push({
+        inlineData: {
+          mimeType: normalizedImg.mimeType,
+          data: normalizedImg.data,
+        },
+      });
+    } else if (extractedPageImages.length > 0) {
+      extractedPageImages.forEach((img) => {
+        scanParts.push({
+          inlineData: { mimeType: 'image/jpeg', data: img.base64Jpeg },
+        });
+      });
+    }
+
+    if (scanParts.length === 0 && !officeOrTextContent) {
+      res.status(400).json({
+        error:
+          'Format file belum dapat dibaca langsung. Gunakan foto (JPG/PNG/HEIC/WEBP/TIFF/BMP), PDF, Word (.docx), Excel (.xlsx), atau file teks.',
+      });
+      return;
+    }
+
+    scanParts.push({ text: promptText });
+
+    try {
+      const response = await ai.models.generateContent({
+        model: 'gemini-4-hydrogen',
+        contents: scanParts,
+        config: {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: Type.OBJECT,
+            properties: {
+              studentNameDetected: { type: Type.STRING },
+              classDetected: { type: Type.STRING },
+              detectedQuestionCount: { type: Type.INTEGER },
+              summaryNote: { type: Type.STRING },
+              questions: {
+                type: Type.ARRAY,
+                items: {
+                  type: Type.OBJECT,
+                  properties: {
+                    number: { type: Type.INTEGER },
+                    studentAnswer: { type: Type.STRING },
+                    correctAnswer: { type: Type.STRING },
+                    status: {
+                      type: Type.STRING,
+                      enum: ['benar', 'salah', 'kosong', 'perlu_cek'],
+                    },
+                    note: { type: Type.STRING },
+                  },
+                  required: ['number', 'studentAnswer', 'correctAnswer', 'status'],
+                },
+              },
+            },
+            required: ['studentNameDetected', 'detectedQuestionCount', 'summaryNote', 'questions'],
+          },
+        },
+      });
+
+      const parsed = JSON.parse(response.text || '{}') as {
+        studentNameDetected?: unknown;
+        classDetected?: unknown;
+        detectedQuestionCount?: unknown;
+        summaryNote?: unknown;
+        questions?: unknown;
+      };
+
+      const rawQuestions = Array.isArray(parsed.questions) ? parsed.questions.slice(0, 200) : [];
+      const validStatuses = new Set(['benar', 'salah', 'kosong', 'perlu_cek']);
+      const questionMap = new Map<
+        number,
+        {
+          number: number;
+          studentAnswer: string;
+          correctAnswer: string;
+          status: 'benar' | 'salah' | 'kosong' | 'perlu_cek';
+          note: string;
+        }
+      >();
+
+      rawQuestions.forEach((item, idx) => {
+        const q = (item || {}) as Record<string, unknown>;
+        const qNumRaw = Number(q.number);
+        const qNum = Number.isFinite(qNumRaw) && qNumRaw > 0 ? Math.round(qNumRaw) : idx + 1;
+        const statusStr =
+          typeof q.status === 'string' && validStatuses.has(q.status) ? q.status : 'perlu_cek';
+        questionMap.set(qNum, {
+          number: qNum,
+          studentAnswer:
+            typeof q.studentAnswer === 'string' && q.studentAnswer.trim()
+              ? q.studentAnswer.trim().slice(0, 120)
+              : '-',
+          correctAnswer:
+            typeof q.correctAnswer === 'string' && q.correctAnswer.trim()
+              ? q.correctAnswer.trim().slice(0, 120)
+              : '-',
+          status: statusStr as 'benar' | 'salah' | 'kosong' | 'perlu_cek',
+          note: typeof q.note === 'string' ? q.note.trim().slice(0, 160) : '',
+        });
+      });
+
+      // Verifikasi deterministik 100% terhadap Kunci Jawaban Master (khusus PG & kelengkapan nomor)
+      if (structuredKeyItems.length > 0) {
+        const blankTokens = new Set(['-', 'kosong', 'tidak dijawab', 'tidak ada', 'blank', '']);
+        for (const keyItem of structuredKeyItems) {
+          const existingQ = questionMap.get(keyItem.number) || {
+            number: keyItem.number,
+            studentAnswer: '-',
+            correctAnswer: keyItem.answer,
+            status: 'kosong' as const,
+            note: 'Nomor tidak terbaca / kosong pada lembar',
+          };
+
+          // Kunci jawaban selalu disinkronkan langsung dari Master Key
+          existingQ.correctAnswer = keyItem.answer.slice(0, 120);
+
+          const stuClean = existingQ.studentAnswer.trim();
+          const stuLower = stuClean.toLowerCase();
+          if (blankTokens.has(stuLower)) {
+            existingQ.studentAnswer = '-';
+            existingQ.status = 'kosong';
+          } else {
+            const keyLetter = extractMcqLetter(keyItem.answer);
+            if (keyLetter) {
+              const stuLetter = extractMcqLetter(stuClean);
+              if (stuLetter) {
+                existingQ.studentAnswer = stuLetter;
+                existingQ.status = stuLetter === keyLetter ? 'benar' : 'salah';
+              }
+            }
+          }
+
+          questionMap.set(keyItem.number, existingQ);
+        }
+      }
+
+      const questions = Array.from(questionMap.values()).sort((a, b) => a.number - b.number);
+
+      const detectedCountRaw = Number(parsed.detectedQuestionCount);
+      const totalQuestions = Math.max(
+        1,
+        Math.min(
+          200,
+          effectiveCountHint > 0
+            ? Math.max(effectiveCountHint, questions.length)
+            : questions.length > 0
+              ? questions.length
+              : Number.isFinite(detectedCountRaw) && detectedCountRaw > 0
+                ? Math.round(detectedCountRaw)
+                : 1
+        )
+      );
+
+      const correctCount = questions.filter((q) => q.status === 'benar').length;
+      const blankCount = questions.filter((q) => q.status === 'kosong').length;
+      const wrongCount = Math.max(0, totalQuestions - correctCount - blankCount);
+
+      const score =
+        scoringMode === 'per_question'
+          ? Math.min(100, Math.round(correctCount * pointsPerCorrect * 10) / 10)
+          : Math.min(100, Math.round((correctCount / totalQuestions) * 1000) / 10);
+
+      res.json({
+        result: {
+          studentNameDetected:
+            typeof parsed.studentNameDetected === 'string'
+              ? parsed.studentNameDetected.trim().slice(0, 80)
+              : '',
+          classDetected:
+            typeof parsed.classDetected === 'string'
+              ? parsed.classDetected.trim().slice(0, 40)
+              : '',
+          totalQuestions,
+          correctCount,
+          wrongCount,
+          blankCount,
+          score,
+          passedKkm: score >= kkm,
+          summaryNote:
+            typeof parsed.summaryNote === 'string'
+              ? parsed.summaryNote.trim().slice(0, 600)
+              : '',
+          questions,
+        },
+      });
+    } catch (err) {
+      const mapped = mapPdfErrorToHttp(
+        err,
+        'Gagal membaca foto lembar ulangan. Pastikan foto terang dan tulisan terbaca jelas.'
+      );
+      res.status(mapped.status).json({ error: mapped.error });
     }
   });
 

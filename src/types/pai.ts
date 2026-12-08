@@ -261,6 +261,94 @@ export interface LkpdWorksheet {
   pageRange?: string;
 }
 
+export interface ModulAjar {
+  id: string;
+  ownerId: string;
+  subject: string;
+  gradeLevel: '7' | '8' | '9';
+  semester: 'Ganjil' | 'Genap';
+  elementPai: ElementPai;
+  kdCode?: string;
+  topicTitle: string;
+  moduleTitle: string;
+  phase: string;
+  allocationJp: number;
+  meetingCount: number;
+  kompetensiAwal: string;
+  profilPelajar: string;
+  saranaPrasarana: string;
+  targetPesertaDidik: string;
+  modelPembelajaran: string;
+  capaianPembelajaran: string;
+  tujuanPembelajaran: string;
+  pemahamanBermakna: string;
+  pertanyaanPemantik: string;
+  kegiatanPembelajaran: string;
+  asesmen: string;
+  pengayaanRemedial: string;
+  refleksi: string;
+  bahanBacaan: string;
+  glosarium: string;
+  daftarPustaka: string;
+  bookId?: string;
+  curriculumItemId?: string;
+  pageRange?: string;
+}
+
+export type ExamQuestionStatus = 'benar' | 'salah' | 'kosong' | 'perlu_cek';
+
+export interface ExamGradingQuestion {
+  number: number;
+  studentAnswer: string;
+  correctAnswer: string;
+  status: ExamQuestionStatus;
+  note?: string;
+}
+
+export type ExamScoringMode = 'per_question' | 'auto_100';
+
+export interface ExamGradingRecord {
+  id: string;
+  ownerId: string;
+  examTitle: string;
+  subject: string;
+  classId?: string;
+  className?: string;
+  studentId?: string;
+  studentName: string;
+  date: string;
+  kkm: number;
+  scoringMode: ExamScoringMode;
+  pointsPerCorrect: number;
+  totalQuestions: number;
+  correctCount: number;
+  wrongCount: number;
+  blankCount: number;
+  score: number;
+  passedKkm: boolean;
+  answerKey?: string;
+  summaryNote?: string;
+  questionsJson: string;
+  savedAssessmentId?: string;
+}
+
+export interface ExamAnswerKeyItem {
+  number: number;
+  answer: string;
+  questionType?: 'pg' | 'isian' | 'uraian';
+}
+
+export interface ExamAnswerKey {
+  id: string;
+  ownerId: string;
+  title: string;
+  subject: string;
+  totalQuestions: number;
+  keyText: string;
+  sourceFileName?: string;
+  items: ExamAnswerKeyItem[];
+}
+
 export type WorkspaceTab =
   | 'beranda'
   | 'analisis'
@@ -268,10 +356,12 @@ export type WorkspaceTab =
   | 'jadwal'
   | 'absensi'
   | 'nilai'
+  | 'ulangan'
   | 'jurnal'
   | 'materi'
   | 'buku'
   | 'lkpd'
+  | 'modul'
   | 'kaldik';
 
 export interface PaiTopicTemplate {

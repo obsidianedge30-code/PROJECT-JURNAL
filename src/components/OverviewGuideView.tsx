@@ -8,7 +8,6 @@ import {
   Circle,
   ClipboardCheck,
   Database,
-  FileText,
   GraduationCap,
   Settings,
   Users,
@@ -172,19 +171,19 @@ export function OverviewGuideView({
     },
     {
       step: '04',
-      title: 'Catat Absensi Siswa per Kelas',
-      desc: 'Tandai kehadiran siswa (Hadir, Sakit, Izin, Alpa) pada tiap pertemuan dengan tombol cepat Hadir Semua.',
-      done: sessions.length > 0,
-      actionLabel: 'Catat Absensi',
-      onAction: () => onNavigate('absensi'),
+      title: 'Catat Absensi & Jurnal Mengajar',
+      desc: 'Tandai kehadiran siswa (H/S/I/A) sekaligus pilih Bab & Sub-Materi ajar dalam satu layar agar absensi dan jurnal otomatis tersimpan selaras.',
+      done: sessions.length > 0 || journals.length > 0,
+      actionLabel: 'Buka Absensi & Jurnal',
+      onAction: () => onNavigate('jurnal'),
     },
     {
       step: '05',
-      title: 'Isi Daftar Nilai & Jurnal Mengajar',
-      desc: 'Buat kolom nilai (Formatif, Sumatif, Praktik Ibadah) dan tulis jurnal refleksi mengajar harian Kurikulum Merdeka.',
-      done: assessments.length > 0 || journals.length > 0,
-      actionLabel: 'Buka Jurnal & Nilai',
-      onAction: () => onNavigate('jurnal'),
+      title: 'Isi Daftar Nilai Siswa',
+      desc: 'Buat kolom nilai (Formatif, Sumatif, Praktik Ibadah) untuk memantau ketuntasan KKTP per kelas.',
+      done: assessments.length > 0,
+      actionLabel: 'Buka Daftar Nilai',
+      onAction: () => onNavigate('nilai'),
     },
   ];
 
@@ -627,19 +626,11 @@ export function OverviewGuideView({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onNavigate('absensi', sch.classId, schSubject)}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${theme.softButton}`}
+                        onClick={() => onNavigate('jurnal', sch.classId, schSubject)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${theme.softButton}`}
                       >
                         <ClipboardCheck className="w-3.5 h-3.5" />
-                        <span>Isi Absensi</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('jurnal', sch.classId, schSubject)}
-                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
-                      >
-                        <FileText className="w-3.5 h-3.5" />
-                        <span>Tulis Jurnal</span>
+                        <span>Absensi &amp; Jurnal</span>
                       </button>
                     </div>
                   </div>

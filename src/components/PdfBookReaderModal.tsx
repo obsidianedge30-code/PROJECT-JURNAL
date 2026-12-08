@@ -396,7 +396,7 @@ export function PdfBookReaderModal({
                           className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded ${theme.softButton}`}
                         >
                           <FileText className="w-3 h-3" />
-                          <span>Pakai di Jurnal</span>
+                          <span>Absensi &amp; Jurnal</span>
                         </button>
                       </div>
                     </div>

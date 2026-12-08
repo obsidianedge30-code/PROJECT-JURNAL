@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, ClipboardCheck, FileText, Pencil, Plus, Trash2 } from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Pencil, Plus, Trash2 } from 'lucide-react';
 import { deleteSchedule, saveSchedule } from '../lib/firestoreService';
 import { getSubjectTheme } from '../lib/subjectTheme';
 import {
@@ -464,19 +464,11 @@ export function ScheduleView({
                         <div className="flex items-center gap-2 pt-1">
                           <button
                             type="button"
-                            onClick={() => onNavigateWithClass('absensi', item.classId, itemSubject)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${theme.softButton}`}
+                            onClick={() => onNavigateWithClass('jurnal', item.classId, itemSubject)}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${theme.softButton}`}
                           >
                             <ClipboardCheck className="w-3.5 h-3.5" />
-                            <span>Absen</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onNavigateWithClass('jurnal', item.classId, itemSubject)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 rounded-md transition-colors whitespace-nowrap"
-                          >
-                            <FileText className="w-3.5 h-3.5" />
-                            <span>Jurnal</span>
+                            <span>Absensi &amp; Jurnal</span>
                           </button>
                         </div>
                       </div>

@@ -9,8 +9,10 @@ import {
   ClipboardCheck,
   ClipboardList,
   Compass,
+  FileCheck2,
   FileText,
   GraduationCap,
+  Layers,
   Library,
   LogOut,
   Menu,
@@ -23,9 +25,12 @@ import {
   fetchAttendanceSessions,
   fetchClasses,
   fetchCurriculumItems,
+  fetchExamAnswerKeys,
+  fetchExamGradings,
   fetchJournals,
   fetchKaldikEvents,
   fetchLkpds,
+  fetchModulAjars,
   fetchSchedules,
   fetchStudents,
   fetchTeacherProfile,
@@ -36,11 +41,12 @@ import { OverviewGuideView } from './components/OverviewGuideView';
 import { ClassAnalyticsView } from './components/ClassAnalyticsView';
 import { ClassesStudentsView } from './components/ClassesStudentsView';
 import { ScheduleView } from './components/ScheduleView';
-import { AttendanceView } from './components/AttendanceView';
+import { AttendanceJournalView } from './components/AttendanceJournalView';
 import { GradebookView } from './components/GradebookView';
-import { JournalView } from './components/JournalView';
+import { ExamGraderView } from './components/ExamGraderView';
 import { CurriculumBankView } from './components/CurriculumBankView';
 import { TextbookLibraryView } from './components/TextbookLibraryView';
+import { ModulAjarView } from './components/ModulAjarView';
 import { LkpdView } from './components/LkpdView';
 import { KaldikView } from './components/KaldikView';
 import {
@@ -49,9 +55,11 @@ import {
   type AttendanceSession,
   type ClassRoom,
   type CurriculumItem,
-  type ElementPai,
+  type ExamAnswerKey,
+  type ExamGradingRecord,
   type KaldikEvent,
   type LkpdWorksheet,
+  type ModulAjar,
   type Student,
   type TeacherProfile,
   type TeachingJournal,
@@ -71,11 +79,12 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'analisis', label: 'Analisis & Rangkuman', icon: BarChart3 },
   { id: 'kelas', label: 'Kelas & Siswa', icon: Users },
   { id: 'jadwal', label: 'Jadwal Mengajar', icon: CalendarDays },
-  { id: 'absensi', label: 'Absensi Siswa', icon: ClipboardCheck },
+  { id: 'jurnal', label: 'Absensi & Jurnal', icon: ClipboardCheck },
   { id: 'nilai', label: 'Daftar Nilai', icon: GraduationCap },
-  { id: 'jurnal', label: 'Jurnal Mengajar', icon: FileText },
+  { id: 'ulangan', label: 'Periksa Ulangan', icon: FileCheck2 },
   { id: 'materi', label: 'Materi, KD & IPK', icon: BookMarked },
   { id: 'buku', label: 'Buku & Bahan Ajar', icon: Library },
+  { id: 'modul', label: 'Modul Ajar', icon: Layers },
   { id: 'lkpd', label: 'LKPD Siswa', icon: ClipboardList },
   { id: 'kaldik', label: 'Kalender Pendidikan', icon: CalendarRange },
 ];
@@ -99,21 +108,16 @@ export default function App() {
   const [journals, setJournals] = useState<TeachingJournal[]>([]);
   const [curriculumItems, setCurriculumItems] = useState<CurriculumItem[]>([]);
   const [textbooks, setTextbooks] = useState<Textbook[]>([]);
+  const [modulAjars, setModulAjars] = useState<ModulAjar[]>([]);
   const [lkpds, setLkpds] = useState<LkpdWorksheet[]>([]);
   const [kaldikEvents, setKaldikEvents] = useState<KaldikEvent[]>([]);
+  const [examGradings, setExamGradings] = useState<ExamGradingRecord[]>([]);
+  const [examAnswerKeys, setExamAnswerKeys] = useState<ExamAnswerKey[]>([]);
 
   const [lkpdNavTarget, setLkpdNavTarget] = useState<{ lkpdId?: string; bookId?: string }>({});
-
-  const [journalPreset, setJournalPreset] = useState<{
-    classId?: string;
-    subject?: string;
-    summary?: string;
-    date?: string;
-    elementPai?: ElementPai;
-    topic?: string;
-    learningObjective?: string;
-    followUp?: string;
-  }>({});
+  const [modulNavTarget, setModulNavTarget] = useState<{ modulId?: string; bookId?: string }>({});
+  const [unifiedSubView, setUnifiedSubView] = useState<'catat' | 'riwayat' | 'rekap'>('catat');
+  const [presetCurriculumItem, setPresetCurriculumItem] = useState<CurriculumItem | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
@@ -138,8 +142,11 @@ export default function App() {
         jrnData,
         kurData,
         bkData,
+        modulData,
         lkpdData,
         kldData,
+        examData,
+        keyData,
       ] = await Promise.all([
         fetchTeacherProfile(uid),
         fetchClasses(uid),
@@ -150,8 +157,11 @@ export default function App() {
         fetchJournals(uid),
         fetchCurriculumItems(uid),
         fetchTextbooks(uid),
+        fetchModulAjars(uid),
         fetchLkpds(uid),
         fetchKaldikEvents(uid),
+        fetchExamGradings(uid),
+        fetchExamAnswerKeys(uid),
       ]);
 
       setProfile(profData);
@@ -163,8 +173,11 @@ export default function App() {
       setJournals(jrnData);
       setCurriculumItems(kurData);
       setTextbooks(bkData);
+      setModulAjars(modulData);
       setLkpds(lkpdData);
       setKaldikEvents(kldData);
+      setExamGradings(examData);
+      setExamAnswerKeys(keyData);
 
       const availableSubjects =
         profData?.subjects && profData.subjects.length > 0 ? profData.subjects : DEFAULT_SUBJECTS;
@@ -197,25 +210,11 @@ export default function App() {
     if (subject) {
       setSelectedSubject(subject);
     }
-    setActiveTab(tab);
-    setMobileMenuOpen(false);
-  };
-
-  const handleNavigateWithJournalPreset = (
-    tab: WorkspaceTab,
-    classId: string,
-    summaryText: string,
-    date: string,
-    subject?: string,
-    topic?: string,
-    followUp?: string
-  ) => {
-    setJournalPreset({ classId, subject, summary: summaryText, date, topic, followUp });
-    setSelectedClassId(classId);
-    if (subject) {
-      setSelectedSubject(subject);
+    const normalizedTab: WorkspaceTab = tab === 'absensi' ? 'jurnal' : tab;
+    if (tab === 'absensi' || tab === 'jurnal') {
+      setUnifiedSubView('catat');
     }
-    setActiveTab(tab);
+    setActiveTab(normalizedTab);
     setMobileMenuOpen(false);
   };
 
@@ -224,21 +223,10 @@ export default function App() {
       classes.find((c) => c.gradeLevel === item.gradeLevel) ||
       classes.find((c) => c.id === selectedClassId) ||
       classes[0];
-    const objectiveText = item.indicators
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .slice(0, 3)
-      .join(' ');
-    setJournalPreset({
-      classId: matchedClass?.id,
-      subject: item.subject,
-      elementPai: item.elementPai,
-      topic: item.topicTitle,
-      learningObjective: objectiveText || item.competencyBasic,
-    });
     if (matchedClass) setSelectedClassId(matchedClass.id);
     if (item.subject) setSelectedSubject(item.subject);
+    setPresetCurriculumItem(item);
+    setUnifiedSubView('catat');
     setActiveTab('jurnal');
     setMobileMenuOpen(false);
   };
@@ -246,6 +234,12 @@ export default function App() {
   const handleOpenLkpdTarget = (options?: { bookId?: string; lkpdId?: string }) => {
     setLkpdNavTarget(options || {});
     setActiveTab('lkpd');
+    setMobileMenuOpen(false);
+  };
+
+  const handleOpenModulTarget = (options?: { bookId?: string; modulId?: string }) => {
+    setModulNavTarget(options || {});
+    setActiveTab('modul');
     setMobileMenuOpen(false);
   };
 
@@ -260,8 +254,11 @@ export default function App() {
     setJournals([]);
     setCurriculumItems([]);
     setTextbooks([]);
+    setModulAjars([]);
     setLkpds([]);
     setKaldikEvents([]);
+    setExamGradings([]);
+    setExamAnswerKeys([]);
   };
 
   if (!authReady) {
@@ -373,11 +370,11 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => handleNavigate(activeTab === 'jurnal' ? 'absensi' : 'jurnal')}
+            onClick={() => handleNavigate(activeTab === 'jurnal' ? 'modul' : 'jurnal')}
             className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
           >
             <BookOpen className="w-3.5 h-3.5" />
-            <span>{activeTab === 'jurnal' ? 'Buka Absensi' : 'Tulis Jurnal'}</span>
+            <span>{activeTab === 'jurnal' ? 'Buka Modul Ajar' : 'Absensi & Jurnal'}</span>
           </button>
         </header>
 
@@ -448,20 +445,24 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'absensi' && (
-                <AttendanceView
+              {(activeTab === 'jurnal' || activeTab === 'absensi') && (
+                <AttendanceJournalView
                   uid={user.uid}
                   subjects={teacherSubjects}
                   classes={classes}
                   students={students}
                   sessions={sessions}
+                  journals={journals}
                   curriculumItems={curriculumItems}
+                  textbooks={textbooks}
                   selectedClassId={selectedClassId}
                   selectedSubject={selectedSubject}
+                  initialSubView={unifiedSubView}
+                  presetCurriculumItem={presetCurriculumItem}
+                  onClearPreset={() => setPresetCurriculumItem(null)}
                   onSelectClass={setSelectedClassId}
                   onSelectSubject={setSelectedSubject}
                   onRefreshAll={refreshWorkspace}
-                  onNavigateWithJournalPreset={handleNavigateWithJournalPreset}
                 />
               )}
 
@@ -481,26 +482,22 @@ export default function App() {
                 />
               )}
 
-              {activeTab === 'jurnal' && (
-                <JournalView
+              {activeTab === 'ulangan' && (
+                <ExamGraderView
                   uid={user.uid}
+                  profile={profile}
                   subjects={teacherSubjects}
                   classes={classes}
-                  journals={journals}
-                  curriculumItems={curriculumItems}
-                  textbooks={textbooks}
+                  students={students}
+                  assessments={assessments}
+                  examGradings={examGradings}
+                  examAnswerKeys={examAnswerKeys}
                   selectedClassId={selectedClassId}
                   selectedSubject={selectedSubject}
-                  presetClassId={journalPreset.classId}
-                  presetSubject={journalPreset.subject}
-                  presetAttendanceSummary={journalPreset.summary}
-                  presetDate={journalPreset.date}
-                  presetElement={journalPreset.elementPai}
-                  presetTopic={journalPreset.topic}
-                  presetLearningObjective={journalPreset.learningObjective}
-                  presetFollowUp={journalPreset.followUp}
-                  onClearPreset={() => setJournalPreset({})}
+                  onSelectClass={setSelectedClassId}
+                  onSelectSubject={setSelectedSubject}
                   onRefreshAll={refreshWorkspace}
+                  onNavigateToGradebook={(cid, subj) => handleNavigate('nilai', cid, subj)}
                 />
               )}
 
@@ -525,10 +522,28 @@ export default function App() {
                   textbooks={textbooks}
                   curriculumItems={curriculumItems}
                   lkpds={lkpds}
+                  modulAjars={modulAjars}
                   onRefreshAll={refreshWorkspace}
                   onNavigateToMateri={() => handleNavigate('materi')}
                   onNavigateToLkpd={handleOpenLkpdTarget}
+                  onNavigateToModul={handleOpenModulTarget}
                   onUseInJournal={handleUseCurriculumInJournal}
+                />
+              )}
+
+              {activeTab === 'modul' && (
+                <ModulAjarView
+                  uid={user.uid}
+                  profile={profile}
+                  subjects={teacherSubjects}
+                  modulAjars={modulAjars}
+                  curriculumItems={curriculumItems}
+                  textbooks={textbooks}
+                  initialSelectedModulId={modulNavTarget.modulId}
+                  initialFilterBookId={modulNavTarget.bookId}
+                  onClearExternalFilter={() => setModulNavTarget({})}
+                  onRefreshAll={refreshWorkspace}
+                  onNavigateToBooks={() => handleNavigate('buku')}
                 />
               )}
 

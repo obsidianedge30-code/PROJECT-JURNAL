@@ -15,6 +15,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { downloadCsv } from '../lib/csvExport';
+import { compareCurriculumOrder } from '../lib/curriculumHelpers';
 import { auth } from '../lib/firebase';
 import {
   deleteCurriculumItem,
@@ -179,17 +180,19 @@ export function CurriculumBankView({
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return curriculumItems.filter((item) => {
-      const itemSubj = item.subject || subjects[0];
-      if (filterSubject !== 'all' && itemSubj !== filterSubject) return false;
-      if (filterGrade !== 'all' && item.gradeLevel !== filterGrade) return false;
-      if (filterSemester !== 'all' && item.semester !== filterSemester) return false;
-      if (q) {
-        const hay = `${item.kdCode || ''} ${item.topicTitle} ${item.competencyBasic} ${item.indicators} ${item.subMaterials || ''} ${item.elementPai}`.toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
+    return curriculumItems
+      .filter((item) => {
+        const itemSubj = item.subject || subjects[0];
+        if (filterSubject !== 'all' && itemSubj !== filterSubject) return false;
+        if (filterGrade !== 'all' && item.gradeLevel !== filterGrade) return false;
+        if (filterSemester !== 'all' && item.semester !== filterSemester) return false;
+        if (q) {
+          const hay = `${item.kdCode || ''} ${item.topicTitle} ${item.competencyBasic} ${item.indicators} ${item.subMaterials || ''} ${item.elementPai}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort(compareCurriculumOrder);
   }, [curriculumItems, filterSubject, filterGrade, filterSemester, searchQuery, subjects]);
 
   const totalJp = useMemo(() => {
@@ -958,7 +961,7 @@ export function CurriculumBankView({
                       className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${theme.softButton}`}
                     >
                       <FileText className="w-3.5 h-3.5" />
-                      <span>Pakai di Jurnal</span>
+                      <span>Pakai di Absensi &amp; Jurnal</span>
                     </button>
                     <button
                       type="button"
@@ -1116,7 +1119,7 @@ export function CurriculumBankView({
                           <button
                             type="button"
                             onClick={() => onUseInJournal(item)}
-                            title="Pakai di Jurnal Mengajar"
+                            title="Pakai di Absensi & Jurnal"
                             className={`p-1.5 rounded ${theme.softButton}`}
                           >
                             <FileText className="w-3.5 h-3.5" />

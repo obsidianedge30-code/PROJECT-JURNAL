@@ -13,6 +13,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
+import { compareCurriculumOrder } from './curriculumHelpers';
 import { clampNum, clampStr, FIELD_LIMITS, generateSafeId, getTodayIsoDate } from './validation';
 import {
   DEFAULT_SUBJECTS,
@@ -22,8 +23,12 @@ import {
   type AttendanceStatus,
   type ClassRoom,
   type CurriculumItem,
+  type ExamAnswerKey,
+  type ExamAnswerKeyItem,
+  type ExamGradingRecord,
   type KaldikEvent,
   type LkpdWorksheet,
+  type ModulAjar,
   type Student,
   type StudentGrade,
   type TeacherProfile,
@@ -168,6 +173,7 @@ export async function deleteClassRoom(uid: string, classId: string): Promise<voi
       'schedules',
       'journals',
       'students',
+      'examGradings',
     ] as const;
 
     const childSnapshots = await Promise.all(
@@ -177,7 +183,7 @@ export async function deleteClassRoom(uid: string, classId: string): Promise<voi
             collection(db, colName),
             where('ownerId', '==', uid),
             where('classId', '==', classId),
-            limit(500)
+            limit(2500)
           )
         )
       )
@@ -356,7 +362,7 @@ export async function deleteSchedule(scheduleId: string): Promise<void> {
 export async function fetchAttendanceSessions(uid: string): Promise<AttendanceSession[]> {
   const path = 'attendanceSessions';
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(200));
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(500));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceSession, 'id'>) }))
@@ -376,7 +382,7 @@ export async function fetchAttendanceEntries(
       collection(db, path),
       where('ownerId', '==', uid),
       where('sessionId', '==', sessionId),
-      limit(120)
+      limit(150)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceEntry, 'id'>) }));
@@ -393,7 +399,7 @@ export async function deleteAttendanceSession(uid: string, sessionId: string): P
         collection(db, 'attendanceEntries'),
         where('ownerId', '==', uid),
         where('sessionId', '==', sessionId),
-        limit(200)
+        limit(500)
       )
     );
     const refs = entriesSnap.docs.map((d) => d.ref);
@@ -414,7 +420,7 @@ export async function fetchAllAttendanceEntriesForClass(
       collection(db, path),
       where('ownerId', '==', uid),
       where('classId', '==', classId),
-      limit(500)
+      limit(3000)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceEntry, 'id'>) }));
@@ -429,7 +435,7 @@ export async function fetchAllAttendanceEntries(uid: string): Promise<Attendance
     const q = query(
       collection(db, path),
       where('ownerId', '==', uid),
-      limit(1000)
+      limit(5000)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<AttendanceEntry, 'id'>) }));
@@ -494,32 +500,35 @@ export async function saveAttendanceSessionAndEntries(
     }
 
     if (entries.length > 0) {
-      const batch = writeBatch(db);
-      entries.forEach((entry) => {
-        const entryId = `${sessionId}_${entry.studentId}`.slice(0, FIELD_LIMITS.id);
-        const entryRef = doc(db, 'attendanceEntries', entryId);
-        if (existingEntryIds.has(entryId)) {
-          batch.update(entryRef, {
-            studentName: clampStr(entry.studentName, FIELD_LIMITS.studentName),
-            status: entry.status,
-            note: clampStr(entry.note || '', FIELD_LIMITS.entryNote),
-            updatedAt: serverTimestamp(),
-          });
-        } else {
-          batch.set(entryRef, {
-            ownerId: uid,
-            sessionId,
-            classId: sessionData.classId,
-            studentId: entry.studentId,
-            studentName: clampStr(entry.studentName, FIELD_LIMITS.studentName),
-            status: entry.status,
-            note: clampStr(entry.note || '', FIELD_LIMITS.entryNote),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          });
-        }
-      });
-      await batch.commit();
+      const CHUNK = 400;
+      for (let i = 0; i < entries.length; i += CHUNK) {
+        const batch = writeBatch(db);
+        entries.slice(i, i + CHUNK).forEach((entry) => {
+          const entryId = `${sessionId}_${entry.studentId}`.slice(0, FIELD_LIMITS.id);
+          const entryRef = doc(db, 'attendanceEntries', entryId);
+          if (existingEntryIds.has(entryId)) {
+            batch.update(entryRef, {
+              studentName: clampStr(entry.studentName, FIELD_LIMITS.studentName),
+              status: entry.status,
+              note: clampStr(entry.note || '', FIELD_LIMITS.entryNote),
+              updatedAt: serverTimestamp(),
+            });
+          } else {
+            batch.set(entryRef, {
+              ownerId: uid,
+              sessionId,
+              classId: sessionData.classId,
+              studentId: entry.studentId,
+              studentName: clampStr(entry.studentName, FIELD_LIMITS.studentName),
+              status: entry.status,
+              note: clampStr(entry.note || '', FIELD_LIMITS.entryNote),
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp(),
+            });
+          }
+        });
+        await batch.commit();
+      }
     }
 
     return sessionId;
@@ -532,7 +541,7 @@ export async function saveAttendanceSessionAndEntries(
 export async function fetchAssessments(uid: string): Promise<Assessment[]> {
   const path = 'assessments';
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(200));
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(500));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<Assessment, 'id'>) }))
@@ -599,7 +608,7 @@ export async function fetchGradesForClass(
       collection(db, path),
       where('ownerId', '==', uid),
       where('classId', '==', classId),
-      limit(500)
+      limit(2500)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudentGrade, 'id'>) }));
@@ -614,7 +623,7 @@ export async function fetchAllGrades(uid: string): Promise<StudentGrade[]> {
     const q = query(
       collection(db, path),
       where('ownerId', '==', uid),
-      limit(1000)
+      limit(5000)
     );
     const snap = await getDocs(q);
     return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<StudentGrade, 'id'>) }));
@@ -631,30 +640,33 @@ export async function saveStudentGradesBatch(
   if (updates.length === 0) return;
   const path = 'grades';
   try {
-    const batch = writeBatch(db);
-    updates.forEach((item) => {
-      const gradeId = `${item.assessmentId}_${item.studentId}`.slice(0, FIELD_LIMITS.id);
-      const ref = doc(db, 'grades', gradeId);
-      if (item.exists) {
-        batch.update(ref, {
-          score: clampNum(item.score, 0, 100),
-          note: clampStr(item.note || '', FIELD_LIMITS.gradeNote),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        batch.set(ref, {
-          ownerId: uid,
-          classId,
-          assessmentId: item.assessmentId,
-          studentId: item.studentId,
-          score: clampNum(item.score, 0, 100),
-          note: clampStr(item.note || '', FIELD_LIMITS.gradeNote),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
-    });
-    await batch.commit();
+    const CHUNK = 400;
+    for (let i = 0; i < updates.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      updates.slice(i, i + CHUNK).forEach((item) => {
+        const gradeId = `${item.assessmentId}_${item.studentId}`.slice(0, FIELD_LIMITS.id);
+        const ref = doc(db, 'grades', gradeId);
+        if (item.exists) {
+          batch.update(ref, {
+            score: clampNum(item.score, 0, 100),
+            note: clampStr(item.note || '', FIELD_LIMITS.gradeNote),
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(ref, {
+            ownerId: uid,
+            classId,
+            assessmentId: item.assessmentId,
+            studentId: item.studentId,
+            score: clampNum(item.score, 0, 100),
+            note: clampStr(item.note || '', FIELD_LIMITS.gradeNote),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
+      await batch.commit();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }
@@ -664,7 +676,7 @@ export async function saveStudentGradesBatch(
 export async function fetchJournals(uid: string): Promise<TeachingJournal[]> {
   const path = 'journals';
   try {
-    const q = query(collection(db, path), where('ownerId', '==', uid), limit(200));
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(500));
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<TeachingJournal, 'id'>) }))
@@ -721,6 +733,57 @@ export async function saveJournal(
     return id;
   } catch (error) {
     handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function upsertLinkedJournal(
+  uid: string,
+  linkedJournalId: string,
+  payload: Omit<TeachingJournal, 'id' | 'ownerId'>,
+  isExisting: boolean
+): Promise<string> {
+  const id = linkedJournalId.slice(0, FIELD_LIMITS.id);
+  const path = `journals/${id}`;
+  const subjectVal = clampStr(payload.subject || DEFAULT_SUBJECTS[0], FIELD_LIMITS.subject);
+  try {
+    if (isExisting) {
+      await updateDoc(doc(db, 'journals', id), {
+        classId: payload.classId,
+        className: clampStr(payload.className, FIELD_LIMITS.className),
+        subject: subjectVal,
+        date: payload.date,
+        periodRange: clampStr(payload.periodRange, FIELD_LIMITS.periodRange),
+        elementPai: payload.elementPai,
+        topic: clampStr(payload.topic, FIELD_LIMITS.journalTopic),
+        learningObjective: clampStr(payload.learningObjective, FIELD_LIMITS.learningObjective),
+        activities: clampStr(payload.activities, FIELD_LIMITS.activities),
+        reflection: clampStr(payload.reflection || '', FIELD_LIMITS.reflection),
+        followUp: clampStr(payload.followUp || '', FIELD_LIMITS.followUp),
+        attendanceSummary: clampStr(payload.attendanceSummary || '', FIELD_LIMITS.attendanceSummary),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'journals', id), {
+        ownerId: uid,
+        classId: payload.classId,
+        className: clampStr(payload.className, FIELD_LIMITS.className),
+        subject: subjectVal,
+        date: payload.date,
+        periodRange: clampStr(payload.periodRange, FIELD_LIMITS.periodRange),
+        elementPai: payload.elementPai,
+        topic: clampStr(payload.topic, FIELD_LIMITS.journalTopic),
+        learningObjective: clampStr(payload.learningObjective, FIELD_LIMITS.learningObjective),
+        activities: clampStr(payload.activities, FIELD_LIMITS.activities),
+        reflection: clampStr(payload.reflection || '', FIELD_LIMITS.reflection),
+        followUp: clampStr(payload.followUp || '', FIELD_LIMITS.followUp),
+        attendanceSummary: clampStr(payload.attendanceSummary || '', FIELD_LIMITS.attendanceSummary),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, isExisting ? OperationType.UPDATE : OperationType.CREATE, path);
   }
 }
 
@@ -880,13 +943,7 @@ export async function fetchCurriculumItems(uid: string): Promise<CurriculumItem[
     const snap = await getDocs(q);
     return snap.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<CurriculumItem, 'id'>) }))
-      .sort(
-        (a, b) =>
-          a.gradeLevel.localeCompare(b.gradeLevel) ||
-          a.semester.localeCompare(b.semester) ||
-          (a.kdCode || '').localeCompare(b.kdCode || '') ||
-          a.topicTitle.localeCompare(b.topicTitle)
-      );
+      .sort(compareCurriculumOrder);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -1041,7 +1098,7 @@ export async function saveTextbook(
 export async function deleteTextbookAndChapters(uid: string, bookId: string): Promise<void> {
   const path = `textbooks/${bookId}`;
   try {
-    const [chaptersSnap, lkpdsSnap] = await Promise.all([
+    const [chaptersSnap, lkpdsSnap, modulsSnap] = await Promise.all([
       getDocs(
         query(
           collection(db, 'curriculumItems'),
@@ -1058,10 +1115,19 @@ export async function deleteTextbookAndChapters(uid: string, bookId: string): Pr
           limit(250)
         )
       ),
+      getDocs(
+        query(
+          collection(db, 'modulAjars'),
+          where('ownerId', '==', uid),
+          where('bookId', '==', bookId),
+          limit(250)
+        )
+      ),
     ]);
     const refs = [
       ...chaptersSnap.docs.map((d) => d.ref),
       ...lkpdsSnap.docs.map((d) => d.ref),
+      ...modulsSnap.docs.map((d) => d.ref),
       doc(db, 'textbooks', bookId),
     ];
     await deleteQueryRefsInBatches(refs);
@@ -1083,8 +1149,8 @@ export async function fetchLkpds(uid: string): Promise<LkpdWorksheet[]> {
           a.gradeLevel.localeCompare(b.gradeLevel) ||
           a.semester.localeCompare(b.semester) ||
           a.subject.localeCompare(b.subject) ||
-          (a.kdCode || '').localeCompare(b.kdCode || '') ||
-          a.lkpdTitle.localeCompare(b.lkpdTitle)
+          (a.kdCode || '').localeCompare(b.kdCode || '', 'id', { numeric: true, sensitivity: 'base' }) ||
+          a.lkpdTitle.localeCompare(b.lkpdTitle, 'id', { numeric: true, sensitivity: 'base' })
       );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
@@ -1219,6 +1285,370 @@ export async function deleteLkpd(lkpdId: string): Promise<void> {
   const path = `lkpds/${lkpdId}`;
   try {
     await deleteDoc(doc(db, 'lkpds', lkpdId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Modul Ajar (Kurikulum Merdeka Fase D) ---
+export async function fetchModulAjars(uid: string): Promise<ModulAjar[]> {
+  const path = 'modulAjars';
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(300));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<ModulAjar, 'id'>) }))
+      .sort(
+        (a, b) =>
+          a.gradeLevel.localeCompare(b.gradeLevel) ||
+          a.semester.localeCompare(b.semester) ||
+          a.subject.localeCompare(b.subject) ||
+          (a.kdCode || '').localeCompare(b.kdCode || '', 'id', { numeric: true, sensitivity: 'base' }) ||
+          a.moduleTitle.localeCompare(b.moduleTitle, 'id', { numeric: true, sensitivity: 'base' })
+      );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+function buildSanitizedModulAjarPayload(
+  uid: string,
+  payload: Omit<ModulAjar, 'id' | 'ownerId'>
+) {
+  const topicFallback =
+    clampStr(payload.topicTitle || 'Materi Pembelajaran', FIELD_LIMITS.topicTitle) ||
+    'Materi Pembelajaran';
+  const gradeLabel = payload.gradeLevel === '7' ? 'VII' : payload.gradeLevel === '8' ? 'VIII' : 'IX';
+  const allocationJp = Math.round(clampNum(payload.allocationJp || 3, 1, 60));
+  const meetingCount = Math.round(clampNum(payload.meetingCount || Math.max(1, Math.round(allocationJp / 2)), 1, 30));
+
+  return {
+    ownerId: uid,
+    subject: clampStr(payload.subject || DEFAULT_SUBJECTS[0], FIELD_LIMITS.subject),
+    gradeLevel: payload.gradeLevel,
+    semester: payload.semester,
+    elementPai: payload.elementPai,
+    kdCode: clampStr(payload.kdCode || '', FIELD_LIMITS.kdCode),
+    topicTitle: topicFallback,
+    moduleTitle:
+      clampStr(payload.moduleTitle || `Modul Ajar: ${topicFallback}`, FIELD_LIMITS.modulTitle) ||
+      `Modul Ajar: ${topicFallback}`,
+    phase: clampStr(payload.phase || `Fase D (Kelas ${gradeLabel})`, FIELD_LIMITS.modulPhase) || `Fase D (Kelas ${gradeLabel})`,
+    allocationJp,
+    meetingCount,
+    kompetensiAwal:
+      clampStr(payload.kompetensiAwal, FIELD_LIMITS.modulKompetensiAwal) ||
+      `Peserta didik telah memiliki pemahaman dasar terkait pokok bahasan ${topicFallback}.`,
+    profilPelajar:
+      clampStr(payload.profilPelajar, FIELD_LIMITS.modulProfilPelajar) ||
+      'Beriman, bertakwa kepada Tuhan Yang Maha Esa dan berakhlak mulia; Bernalar kritis; Gotong royong; Mandiri.',
+    saranaPrasarana:
+      clampStr(payload.saranaPrasarana, FIELD_LIMITS.modulSaranaPrasarana) ||
+      'Buku Siswa & Buku Guru, Al-Qur’an/Mushaf, Papan Tulis, LCD Proyektor, LKPD.',
+    targetPesertaDidik:
+      clampStr(payload.targetPesertaDidik, FIELD_LIMITS.modulTargetPesertaDidik) ||
+      'Peserta didik reguler / tipikal SMP.',
+    modelPembelajaran:
+      clampStr(payload.modelPembelajaran, FIELD_LIMITS.modulModelPembelajaran) ||
+      'Discovery Learning / Cooperative Learning (Tatap Muka)',
+    capaianPembelajaran:
+      clampStr(payload.capaianPembelajaran, FIELD_LIMITS.modulCapaianPembelajaran) ||
+      `Peserta didik memahami dan menerapkan konsep ${topicFallback} dalam kehidupan sehari-hari.`,
+    tujuanPembelajaran:
+      clampStr(payload.tujuanPembelajaran, FIELD_LIMITS.modulTujuanPembelajaran) ||
+      `1. Menjelaskan konsep utama ${topicFallback}.\n2. Menerapkan nilai-nilai pembelajaran dalam sikap sehari-hari.`,
+    pemahamanBermakna:
+      clampStr(payload.pemahamanBermakna, FIELD_LIMITS.modulPemahamanBermakna) ||
+      `Memahami ${topicFallback} membentuk karakter religius dan berakhlak mulia dalam kehidupan bermasyarakat.`,
+    pertanyaanPemantik:
+      clampStr(payload.pertanyaanPemantik, FIELD_LIMITS.modulPertanyaanPemantik) ||
+      `1. Mengapa penting mempelajari ${topicFallback}?\n2. Bagaimana wujud penerapannya dalam kehidupan sehari-hari?`,
+    kegiatanPembelajaran:
+      clampStr(payload.kegiatanPembelajaran, FIELD_LIMITS.modulKegiatanPembelajaran) ||
+      `Pendahuluan: Doa, apersepsi, penyampaian tujuan.\nKegiatan Inti: Eksplorasi materi ${topicFallback}, diskusi kelompok, presentasi.\nPenutup: Refleksi, kesimpulan, dan doa penutup.`,
+    asesmen:
+      clampStr(payload.asesmen, FIELD_LIMITS.modulAsesmen) ||
+      'Asesmen Diagnostik (tanya jawab awal), Asesmen Formatif (observasi diskusi & LKPD), dan Asesmen Sumatif (tes tulis/praktik akhir bab).',
+    pengayaanRemedial:
+      clampStr(payload.pengayaanRemedial, FIELD_LIMITS.modulPengayaanRemedial) ||
+      'Pengayaan: Studi kasus dan pendalaman dalil. Remedial: Bimbingan ulang dan latihan terarah bagi siswa di bawah KKTP.',
+    refleksi:
+      clampStr(payload.refleksi, FIELD_LIMITS.modulRefleksi) ||
+      'Refleksi Guru: Evaluasi ketercapaian tujuan dan keaktifan siswa.\nRefleksi Siswa: Menuliskan hal bermakna yang dipelajari hari ini.',
+    bahanBacaan:
+      clampStr(payload.bahanBacaan, FIELD_LIMITS.modulBahanBacaan) ||
+      `Bahan Bacaan Guru dan Peserta Didik: Buku Ajar ${payload.subject || DEFAULT_SUBJECTS[0]} Kelas ${gradeLabel}${payload.pageRange ? ` (${payload.pageRange})` : ''}.`,
+    glosarium:
+      clampStr(payload.glosarium, FIELD_LIMITS.modulGlosarium) ||
+      `${topicFallback}: Pokok bahasan utama pada modul pembelajaran ini.`,
+    daftarPustaka:
+      clampStr(payload.daftarPustaka, FIELD_LIMITS.modulDaftarPustaka) ||
+      `Kementerian Pendidikan, Kebudayaan, Riset, dan Teknologi. Buku Panduan Guru dan Siswa ${payload.subject || DEFAULT_SUBJECTS[0]} SMP Kelas ${gradeLabel}.`,
+    bookId: clampStr(payload.bookId || '', FIELD_LIMITS.id),
+    curriculumItemId: clampStr(payload.curriculumItemId || '', FIELD_LIMITS.id),
+    pageRange: clampStr(payload.pageRange || '', FIELD_LIMITS.pageRange),
+  };
+}
+
+export async function saveModulAjar(
+  uid: string,
+  payload: Omit<ModulAjar, 'id' | 'ownerId'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || generateSafeId('mod');
+  const path = `modulAjars/${id}`;
+  const clean = buildSanitizedModulAjarPayload(uid, payload);
+
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, 'modulAjars', id), {
+        subject: clean.subject,
+        gradeLevel: clean.gradeLevel,
+        semester: clean.semester,
+        elementPai: clean.elementPai,
+        kdCode: clean.kdCode,
+        topicTitle: clean.topicTitle,
+        moduleTitle: clean.moduleTitle,
+        phase: clean.phase,
+        allocationJp: clean.allocationJp,
+        meetingCount: clean.meetingCount,
+        kompetensiAwal: clean.kompetensiAwal,
+        profilPelajar: clean.profilPelajar,
+        saranaPrasarana: clean.saranaPrasarana,
+        targetPesertaDidik: clean.targetPesertaDidik,
+        modelPembelajaran: clean.modelPembelajaran,
+        capaianPembelajaran: clean.capaianPembelajaran,
+        tujuanPembelajaran: clean.tujuanPembelajaran,
+        pemahamanBermakna: clean.pemahamanBermakna,
+        pertanyaanPemantik: clean.pertanyaanPemantik,
+        kegiatanPembelajaran: clean.kegiatanPembelajaran,
+        asesmen: clean.asesmen,
+        pengayaanRemedial: clean.pengayaanRemedial,
+        refleksi: clean.refleksi,
+        bahanBacaan: clean.bahanBacaan,
+        glosarium: clean.glosarium,
+        daftarPustaka: clean.daftarPustaka,
+        bookId: clean.bookId,
+        curriculumItemId: clean.curriculumItemId,
+        pageRange: clean.pageRange,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'modulAjars', id), {
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function saveModulAjarsBulk(
+  uid: string,
+  items: Omit<ModulAjar, 'id' | 'ownerId'>[]
+): Promise<string[]> {
+  if (items.length === 0) return [];
+  const path = 'modulAjars';
+  const createdIds: string[] = [];
+  try {
+    const CHUNK = 30;
+    const capped = items.slice(0, 100);
+    for (let i = 0; i < capped.length; i += CHUNK) {
+      const batch = writeBatch(db);
+      capped.slice(i, i + CHUNK).forEach((item) => {
+        const id = generateSafeId('mod');
+        createdIds.push(id);
+        const clean = buildSanitizedModulAjarPayload(uid, item);
+        batch.set(doc(db, path, id), {
+          ...clean,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      });
+      await batch.commit();
+    }
+    return createdIds;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteModulAjar(modulId: string): Promise<void> {
+  const path = `modulAjars/${modulId}`;
+  try {
+    await deleteDoc(doc(db, 'modulAjars', modulId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Exam Gradings (Periksa Ulangan Foto) ---
+export async function fetchExamGradings(uid: string): Promise<ExamGradingRecord[]> {
+  const path = 'examGradings';
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(300));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<ExamGradingRecord, 'id'>) }))
+      .sort((a, b) => b.date.localeCompare(a.date) || a.studentName.localeCompare(b.studentName));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveExamGrading(
+  uid: string,
+  payload: Omit<ExamGradingRecord, 'id' | 'ownerId'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || generateSafeId('exm');
+  const path = `examGradings/${id}`;
+
+  const clean = {
+    ownerId: uid,
+    examTitle: clampStr(payload.examTitle || 'Ulangan Harian', FIELD_LIMITS.examTitle) || 'Ulangan Harian',
+    subject: clampStr(payload.subject || DEFAULT_SUBJECTS[0], FIELD_LIMITS.subject) || DEFAULT_SUBJECTS[0],
+    classId: clampStr(payload.classId || '', FIELD_LIMITS.id),
+    className: clampStr(payload.className || '', FIELD_LIMITS.className),
+    studentId: clampStr(payload.studentId || '', FIELD_LIMITS.id),
+    studentName: clampStr(payload.studentName || 'Siswa', FIELD_LIMITS.studentName) || 'Siswa',
+    date: payload.date || getTodayIsoDate(),
+    kkm: clampNum(payload.kkm, 0, 100),
+    scoringMode: payload.scoringMode === 'auto_100' ? 'auto_100' : 'per_question',
+    pointsPerCorrect: clampNum(payload.pointsPerCorrect, 0.1, 100),
+    totalQuestions: Math.round(clampNum(payload.totalQuestions, 1, 200)),
+    correctCount: Math.round(clampNum(payload.correctCount, 0, 200)),
+    wrongCount: Math.round(clampNum(payload.wrongCount, 0, 200)),
+    blankCount: Math.round(clampNum(payload.blankCount, 0, 200)),
+    score: clampNum(payload.score, 0, 100),
+    passedKkm: Boolean(payload.passedKkm),
+    answerKey: clampStr(payload.answerKey || '', FIELD_LIMITS.examAnswerKey),
+    summaryNote: clampStr(payload.summaryNote || '', FIELD_LIMITS.examSummaryNote),
+    questionsJson: (payload.questionsJson || '[]').slice(0, FIELD_LIMITS.examQuestionsJson),
+    savedAssessmentId: clampStr(payload.savedAssessmentId || '', FIELD_LIMITS.id),
+  };
+
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, 'examGradings', id), {
+        examTitle: clean.examTitle,
+        subject: clean.subject,
+        classId: clean.classId,
+        className: clean.className,
+        studentId: clean.studentId,
+        studentName: clean.studentName,
+        date: clean.date,
+        kkm: clean.kkm,
+        scoringMode: clean.scoringMode,
+        pointsPerCorrect: clean.pointsPerCorrect,
+        totalQuestions: clean.totalQuestions,
+        correctCount: clean.correctCount,
+        wrongCount: clean.wrongCount,
+        blankCount: clean.blankCount,
+        score: clean.score,
+        passedKkm: clean.passedKkm,
+        answerKey: clean.answerKey,
+        summaryNote: clean.summaryNote,
+        questionsJson: clean.questionsJson,
+        savedAssessmentId: clean.savedAssessmentId,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'examGradings', id), {
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteExamGrading(gradingId: string): Promise<void> {
+  const path = `examGradings/${gradingId}`;
+  try {
+    await deleteDoc(doc(db, 'examGradings', gradingId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Master Kunci Jawaban Ulangan (Otomatis Dibawa) ---
+export async function fetchExamAnswerKeys(uid: string): Promise<ExamAnswerKey[]> {
+  const path = 'examAnswerKeys';
+  try {
+    const q = query(collection(db, path), where('ownerId', '==', uid), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<ExamAnswerKey, 'id'>) }))
+      .sort((a, b) => a.subject.localeCompare(b.subject) || a.title.localeCompare(b.title));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveExamAnswerKey(
+  uid: string,
+  payload: Omit<ExamAnswerKey, 'id' | 'ownerId'>,
+  existingId?: string
+): Promise<string> {
+  const id = existingId || generateSafeId('key');
+  const path = `examAnswerKeys/${id}`;
+
+  const rawItems = Array.isArray(payload.items) ? payload.items.slice(0, 200) : [];
+  const cleanItems: ExamAnswerKeyItem[] = rawItems.map((it, idx) => ({
+    number: Math.round(clampNum(Number(it.number) || idx + 1, 1, 200)),
+    answer: clampStr(String(it.answer || '-'), 160) || '-',
+    questionType:
+      it.questionType === 'isian' || it.questionType === 'uraian' ? it.questionType : 'pg',
+  }));
+  if (cleanItems.length === 0) {
+    cleanItems.push({ number: 1, answer: '-', questionType: 'pg' });
+  }
+
+  const clean = {
+    ownerId: uid,
+    title: clampStr(payload.title || 'Kunci Jawaban Ulangan', FIELD_LIMITS.examTitle) || 'Kunci Jawaban Ulangan',
+    subject: clampStr(payload.subject || DEFAULT_SUBJECTS[0], FIELD_LIMITS.subject) || DEFAULT_SUBJECTS[0],
+    totalQuestions: Math.round(clampNum(payload.totalQuestions || cleanItems.length, 1, 200)),
+    keyText: clampStr(payload.keyText || '1. -', FIELD_LIMITS.examAnswerKey) || '1. -',
+    sourceFileName: clampStr(payload.sourceFileName || '', FIELD_LIMITS.examKeySourceFile),
+    items: cleanItems,
+  };
+
+  try {
+    if (existingId) {
+      await updateDoc(doc(db, 'examAnswerKeys', id), {
+        title: clean.title,
+        subject: clean.subject,
+        totalQuestions: clean.totalQuestions,
+        keyText: clean.keyText,
+        sourceFileName: clean.sourceFileName,
+        items: clean.items,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(doc(db, 'examAnswerKeys', id), {
+        ...clean,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (error) {
+    handleFirestoreError(error, existingId ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deleteExamAnswerKey(keyId: string): Promise<void> {
+  const path = `examAnswerKeys/${keyId}`;
+  try {
+    await deleteDoc(doc(db, 'examAnswerKeys', keyId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }

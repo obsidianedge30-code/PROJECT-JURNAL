@@ -120,7 +120,7 @@ export function GradebookView({
     return () => {
       cancelled = true;
     };
-  }, [activeClass?.id, uid, assessments.length]);
+  }, [activeClass?.id, uid, assessments]);
 
   const existingKeys = useMemo(() => {
     const s = new Set<string>();

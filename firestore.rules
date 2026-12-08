@@ -306,6 +306,117 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidModulAjar(data) {
+      return data.keys().hasAll([
+          'ownerId', 'subject', 'gradeLevel', 'semester', 'elementPai',
+          'topicTitle', 'moduleTitle', 'phase', 'allocationJp', 'meetingCount',
+          'kompetensiAwal', 'profilPelajar', 'saranaPrasarana', 'targetPesertaDidik',
+          'modelPembelajaran', 'capaianPembelajaran', 'tujuanPembelajaran',
+          'pemahamanBermakna', 'pertanyaanPemantik', 'kegiatanPembelajaran',
+          'asesmen', 'pengayaanRemedial', 'refleksi', 'bahanBacaan',
+          'glosarium', 'daftarPustaka', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'subject', 'gradeLevel', 'semester', 'elementPai', 'kdCode',
+          'topicTitle', 'moduleTitle', 'phase', 'allocationJp', 'meetingCount',
+          'kompetensiAwal', 'profilPelajar', 'saranaPrasarana', 'targetPesertaDidik',
+          'modelPembelajaran', 'capaianPembelajaran', 'tujuanPembelajaran',
+          'pemahamanBermakna', 'pertanyaanPemantik', 'kegiatanPembelajaran',
+          'asesmen', 'pengayaanRemedial', 'refleksi', 'bahanBacaan',
+          'glosarium', 'daftarPustaka', 'bookId', 'curriculumItemId', 'pageRange',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.gradeLevel in ['7', '8', '9'] &&
+        data.semester in ['Ganjil', 'Genap'] &&
+        isValidElementPai(data.elementPai) &&
+        (!('kdCode' in data) || (data.kdCode is string && data.kdCode.size() <= 30)) &&
+        data.topicTitle is string && data.topicTitle.size() >= 1 && data.topicTitle.size() <= 160 &&
+        data.moduleTitle is string && data.moduleTitle.size() >= 1 && data.moduleTitle.size() <= 180 &&
+        data.phase is string && data.phase.size() >= 1 && data.phase.size() <= 40 &&
+        data.allocationJp is int && data.allocationJp >= 1 && data.allocationJp <= 60 &&
+        data.meetingCount is int && data.meetingCount >= 1 && data.meetingCount <= 30 &&
+        data.kompetensiAwal is string && data.kompetensiAwal.size() >= 1 && data.kompetensiAwal.size() <= 1000 &&
+        data.profilPelajar is string && data.profilPelajar.size() >= 1 && data.profilPelajar.size() <= 800 &&
+        data.saranaPrasarana is string && data.saranaPrasarana.size() >= 1 && data.saranaPrasarana.size() <= 800 &&
+        data.targetPesertaDidik is string && data.targetPesertaDidik.size() >= 1 && data.targetPesertaDidik.size() <= 400 &&
+        data.modelPembelajaran is string && data.modelPembelajaran.size() >= 1 && data.modelPembelajaran.size() <= 300 &&
+        data.capaianPembelajaran is string && data.capaianPembelajaran.size() >= 1 && data.capaianPembelajaran.size() <= 1500 &&
+        data.tujuanPembelajaran is string && data.tujuanPembelajaran.size() >= 1 && data.tujuanPembelajaran.size() <= 1500 &&
+        data.pemahamanBermakna is string && data.pemahamanBermakna.size() >= 1 && data.pemahamanBermakna.size() <= 1000 &&
+        data.pertanyaanPemantik is string && data.pertanyaanPemantik.size() >= 1 && data.pertanyaanPemantik.size() <= 1000 &&
+        data.kegiatanPembelajaran is string && data.kegiatanPembelajaran.size() >= 1 && data.kegiatanPembelajaran.size() <= 6000 &&
+        data.asesmen is string && data.asesmen.size() >= 1 && data.asesmen.size() <= 3500 &&
+        data.pengayaanRemedial is string && data.pengayaanRemedial.size() >= 1 && data.pengayaanRemedial.size() <= 1500 &&
+        data.refleksi is string && data.refleksi.size() >= 1 && data.refleksi.size() <= 1200 &&
+        data.bahanBacaan is string && data.bahanBacaan.size() >= 1 && data.bahanBacaan.size() <= 2500 &&
+        data.glosarium is string && data.glosarium.size() >= 1 && data.glosarium.size() <= 2000 &&
+        data.daftarPustaka is string && data.daftarPustaka.size() >= 1 && data.daftarPustaka.size() <= 1200 &&
+        (!('bookId' in data) || data.bookId == '' || isValidId(data.bookId)) &&
+        (!('curriculumItemId' in data) || data.curriculumItemId == '' || isValidId(data.curriculumItemId)) &&
+        (!('pageRange' in data) || (data.pageRange is string && data.pageRange.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamGrading(data) {
+      return data.keys().hasAll([
+          'ownerId', 'examTitle', 'subject', 'studentName', 'date',
+          'kkm', 'scoringMode', 'pointsPerCorrect', 'totalQuestions',
+          'correctCount', 'wrongCount', 'blankCount', 'score', 'passedKkm',
+          'questionsJson', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'examTitle', 'subject', 'classId', 'className',
+          'studentId', 'studentName', 'date', 'kkm', 'scoringMode',
+          'pointsPerCorrect', 'totalQuestions', 'correctCount', 'wrongCount',
+          'blankCount', 'score', 'passedKkm', 'answerKey', 'summaryNote',
+          'questionsJson', 'savedAssessmentId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.examTitle is string && data.examTitle.size() >= 1 && data.examTitle.size() <= 140 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        (!('classId' in data) || data.classId == '' || isValidId(data.classId)) &&
+        (!('className' in data) || (data.className is string && data.className.size() <= 40)) &&
+        (!('studentId' in data) || data.studentId == '' || isValidId(data.studentId)) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        isValidDateString(data.date) &&
+        isNum(data.kkm) && data.kkm >= 0 && data.kkm <= 100 &&
+        data.scoringMode in ['per_question', 'auto_100'] &&
+        isNum(data.pointsPerCorrect) && data.pointsPerCorrect > 0 && data.pointsPerCorrect <= 100 &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+        data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 200 &&
+        data.wrongCount is int && data.wrongCount >= 0 && data.wrongCount <= 200 &&
+        data.blankCount is int && data.blankCount >= 0 && data.blankCount <= 200 &&
+        isNum(data.score) && data.score >= 0 && data.score <= 100 &&
+        data.passedKkm is bool &&
+        (!('answerKey' in data) || (data.answerKey is string && data.answerKey.size() <= 4000)) &&
+        (!('summaryNote' in data) || (data.summaryNote is string && data.summaryNote.size() <= 600)) &&
+        data.questionsJson is string && data.questionsJson.size() <= 6000 &&
+        (!('savedAssessmentId' in data) || data.savedAssessmentId == '' || isValidId(data.savedAssessmentId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExamAnswerKey(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'subject', 'totalQuestions', 'keyText', 'items', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'subject', 'totalQuestions', 'keyText', 'sourceFileName', 'items', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+        data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 200 &&
+        data.keyText is string && data.keyText.size() >= 1 && data.keyText.size() <= 4000 &&
+        (!('sourceFileName' in data) || (data.sourceFileName is string && data.sourceFileName.size() <= 180)) &&
+        data.items is list && data.items.size() >= 1 && data.items.size() <= 200 && data.items[0] is map &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     match /teachers/{teacherId} {
@@ -579,6 +690,101 @@ service cloud.firestore {
         (!('curriculumItemId' in incoming()) || incoming().curriculumItemId == '' || isValidId(incoming().curriculumItemId)) &&
         (!('pageRange' in incoming()) || (incoming().pageRange is string && incoming().pageRange.size() <= 40));
       allow delete: if isValidId(lkpdId) && isOwnerResource();
+    }
+
+    match /modulAjars/{modulId} {
+      allow get: if isValidId(modulId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(modulId) &&
+        isValidModulAjar(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(modulId) &&
+        incoming().updatedAt == request.time &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('gradeLevel' in incoming()) || (incoming().gradeLevel in ['7', '8', '9'])) &&
+        (!('semester' in incoming()) || (incoming().semester in ['Ganjil', 'Genap'])) &&
+        (!('elementPai' in incoming()) || isValidElementPai(incoming().elementPai)) &&
+        (!('kdCode' in incoming()) || (incoming().kdCode is string && incoming().kdCode.size() <= 30)) &&
+        (!('topicTitle' in incoming()) || (incoming().topicTitle is string && incoming().topicTitle.size() >= 1 && incoming().topicTitle.size() <= 160)) &&
+        (!('moduleTitle' in incoming()) || (incoming().moduleTitle is string && incoming().moduleTitle.size() >= 1 && incoming().moduleTitle.size() <= 180)) &&
+        (!('phase' in incoming()) || (incoming().phase is string && incoming().phase.size() >= 1 && incoming().phase.size() <= 40)) &&
+        (!('allocationJp' in incoming()) || (incoming().allocationJp is int && incoming().allocationJp >= 1 && incoming().allocationJp <= 60)) &&
+        (!('meetingCount' in incoming()) || (incoming().meetingCount is int && incoming().meetingCount >= 1 && incoming().meetingCount <= 30)) &&
+        (!('kompetensiAwal' in incoming()) || (incoming().kompetensiAwal is string && incoming().kompetensiAwal.size() >= 1 && incoming().kompetensiAwal.size() <= 1000)) &&
+        (!('profilPelajar' in incoming()) || (incoming().profilPelajar is string && incoming().profilPelajar.size() >= 1 && incoming().profilPelajar.size() <= 800)) &&
+        (!('saranaPrasarana' in incoming()) || (incoming().saranaPrasarana is string && incoming().saranaPrasarana.size() >= 1 && incoming().saranaPrasarana.size() <= 800)) &&
+        (!('targetPesertaDidik' in incoming()) || (incoming().targetPesertaDidik is string && incoming().targetPesertaDidik.size() >= 1 && incoming().targetPesertaDidik.size() <= 400)) &&
+        (!('modelPembelajaran' in incoming()) || (incoming().modelPembelajaran is string && incoming().modelPembelajaran.size() >= 1 && incoming().modelPembelajaran.size() <= 300)) &&
+        (!('capaianPembelajaran' in incoming()) || (incoming().capaianPembelajaran is string && incoming().capaianPembelajaran.size() >= 1 && incoming().capaianPembelajaran.size() <= 1500)) &&
+        (!('tujuanPembelajaran' in incoming()) || (incoming().tujuanPembelajaran is string && incoming().tujuanPembelajaran.size() >= 1 && incoming().tujuanPembelajaran.size() <= 1500)) &&
+        (!('pemahamanBermakna' in incoming()) || (incoming().pemahamanBermakna is string && incoming().pemahamanBermakna.size() >= 1 && incoming().pemahamanBermakna.size() <= 1000)) &&
+        (!('pertanyaanPemantik' in incoming()) || (incoming().pertanyaanPemantik is string && incoming().pertanyaanPemantik.size() >= 1 && incoming().pertanyaanPemantik.size() <= 1000)) &&
+        (!('kegiatanPembelajaran' in incoming()) || (incoming().kegiatanPembelajaran is string && incoming().kegiatanPembelajaran.size() >= 1 && incoming().kegiatanPembelajaran.size() <= 6000)) &&
+        (!('asesmen' in incoming()) || (incoming().asesmen is string && incoming().asesmen.size() >= 1 && incoming().asesmen.size() <= 3500)) &&
+        (!('pengayaanRemedial' in incoming()) || (incoming().pengayaanRemedial is string && incoming().pengayaanRemedial.size() >= 1 && incoming().pengayaanRemedial.size() <= 1500)) &&
+        (!('refleksi' in incoming()) || (incoming().refleksi is string && incoming().refleksi.size() >= 1 && incoming().refleksi.size() <= 1200)) &&
+        (!('bahanBacaan' in incoming()) || (incoming().bahanBacaan is string && incoming().bahanBacaan.size() >= 1 && incoming().bahanBacaan.size() <= 2500)) &&
+        (!('glosarium' in incoming()) || (incoming().glosarium is string && incoming().glosarium.size() >= 1 && incoming().glosarium.size() <= 2000)) &&
+        (!('daftarPustaka' in incoming()) || (incoming().daftarPustaka is string && incoming().daftarPustaka.size() >= 1 && incoming().daftarPustaka.size() <= 1200)) &&
+        (!('bookId' in incoming()) || incoming().bookId == '' || isValidId(incoming().bookId)) &&
+        (!('curriculumItemId' in incoming()) || incoming().curriculumItemId == '' || isValidId(incoming().curriculumItemId)) &&
+        (!('pageRange' in incoming()) || (incoming().pageRange is string && incoming().pageRange.size() <= 40));
+      allow delete: if isValidId(modulId) && isOwnerResource();
+    }
+
+    match /examGradings/{gradingId} {
+      allow get: if isValidId(gradingId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(gradingId) &&
+        isValidExamGrading(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(gradingId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (!('examTitle' in incoming()) || (incoming().examTitle is string && incoming().examTitle.size() >= 1 && incoming().examTitle.size() <= 140)) &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('classId' in incoming()) || incoming().classId == '' || isValidId(incoming().classId)) &&
+        (!('className' in incoming()) || (incoming().className is string && incoming().className.size() <= 40)) &&
+        (!('studentId' in incoming()) || incoming().studentId == '' || isValidId(incoming().studentId)) &&
+        (!('studentName' in incoming()) || (incoming().studentName is string && incoming().studentName.size() >= 1 && incoming().studentName.size() <= 120)) &&
+        (!('date' in incoming()) || isValidDateString(incoming().date)) &&
+        (!('kkm' in incoming()) || (isNum(incoming().kkm) && incoming().kkm >= 0 && incoming().kkm <= 100)) &&
+        (!('scoringMode' in incoming()) || (incoming().scoringMode in ['per_question', 'auto_100'])) &&
+        (!('pointsPerCorrect' in incoming()) || (isNum(incoming().pointsPerCorrect) && incoming().pointsPerCorrect > 0 && incoming().pointsPerCorrect <= 100)) &&
+        (!('totalQuestions' in incoming()) || (incoming().totalQuestions is int && incoming().totalQuestions >= 1 && incoming().totalQuestions <= 200)) &&
+        (!('correctCount' in incoming()) || (incoming().correctCount is int && incoming().correctCount >= 0 && incoming().correctCount <= 200)) &&
+        (!('wrongCount' in incoming()) || (incoming().wrongCount is int && incoming().wrongCount >= 0 && incoming().wrongCount <= 200)) &&
+        (!('blankCount' in incoming()) || (incoming().blankCount is int && incoming().blankCount >= 0 && incoming().blankCount <= 200)) &&
+        (!('score' in incoming()) || (isNum(incoming().score) && incoming().score >= 0 && incoming().score <= 100)) &&
+        (!('passedKkm' in incoming()) || (incoming().passedKkm is bool)) &&
+        (!('answerKey' in incoming()) || (incoming().answerKey is string && incoming().answerKey.size() <= 4000)) &&
+        (!('summaryNote' in incoming()) || (incoming().summaryNote is string && incoming().summaryNote.size() <= 600)) &&
+        (!('questionsJson' in incoming()) || (incoming().questionsJson is string && incoming().questionsJson.size() <= 6000)) &&
+        (!('savedAssessmentId' in incoming()) || incoming().savedAssessmentId == '' || isValidId(incoming().savedAssessmentId));
+      allow delete: if isValidId(gradingId) && isOwnerResource();
+    }
+
+    match /examAnswerKeys/{keyId} {
+      allow get: if isValidId(keyId) && isOwnerResource();
+      allow list: if isOwnerResource();
+      allow create: if isVerifiedUser() && isValidId(keyId) &&
+        isValidExamAnswerKey(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isOwnerResource() && isValidId(keyId) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (!('title' in incoming()) || (incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 140)) &&
+        (!('subject' in incoming()) || (incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 100)) &&
+        (!('totalQuestions' in incoming()) || (incoming().totalQuestions is int && incoming().totalQuestions >= 1 && incoming().totalQuestions <= 200)) &&
+        (!('keyText' in incoming()) || (incoming().keyText is string && incoming().keyText.size() >= 1 && incoming().keyText.size() <= 4000)) &&
+        (!('sourceFileName' in incoming()) || (incoming().sourceFileName is string && incoming().sourceFileName.size() <= 180)) &&
+        (!('items' in incoming()) || (incoming().items is list && incoming().items.size() >= 1 && incoming().items.size() <= 200 && incoming().items[0] is map));
+      allow delete: if isValidId(keyId) && isOwnerResource();
     }
   }
 }

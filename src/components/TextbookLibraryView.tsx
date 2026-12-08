@@ -7,6 +7,7 @@ import {
   ExternalLink,
   FileText,
   FolderOpen,
+  Layers,
   Library,
   Loader2,
   Search,
@@ -18,6 +19,7 @@ import {
   deleteTextbookAndChapters,
   saveCurriculumItemsBulk,
   saveLkpdsBulk,
+  saveModulAjarsBulk,
   saveTextbook,
 } from '../lib/firestoreService';
 import {
@@ -38,6 +40,7 @@ import {
   type CurriculumItem,
   type ElementPai,
   type LkpdWorksheet,
+  type ModulAjar,
   type TeacherProfile,
   type Textbook,
 } from '../types/pai';
@@ -50,9 +53,11 @@ interface TextbookLibraryViewProps {
   textbooks: Textbook[];
   curriculumItems: CurriculumItem[];
   lkpds: LkpdWorksheet[];
+  modulAjars: ModulAjar[];
   onRefreshAll: () => Promise<void>;
   onNavigateToMateri: () => void;
   onNavigateToLkpd: (options?: { bookId?: string; lkpdId?: string }) => void;
+  onNavigateToModul: (options?: { bookId?: string; modulId?: string }) => void;
   onUseInJournal: (item: CurriculumItem) => void;
 }
 
@@ -66,6 +71,28 @@ interface ParsedBookChapterLkpd {
   estimatedMinutes?: number;
 }
 
+interface ParsedBookChapterModul {
+  moduleTitle?: string;
+  phase?: string;
+  meetingCount?: number;
+  kompetensiAwal?: string;
+  profilPelajar?: string;
+  saranaPrasarana?: string;
+  targetPesertaDidik?: string;
+  modelPembelajaran?: string;
+  capaianPembelajaran?: string;
+  tujuanPembelajaran?: string;
+  pemahamanBermakna?: string;
+  pertanyaanPemantik?: string;
+  kegiatanPembelajaran?: string;
+  asesmen?: string;
+  pengayaanRemedial?: string;
+  refleksi?: string;
+  bahanBacaan?: string;
+  glosarium?: string;
+  daftarPustaka?: string;
+}
+
 interface ParsedBookChapterResponse {
   kdCode?: string;
   topicTitle: string;
@@ -77,6 +104,7 @@ interface ParsedBookChapterResponse {
   pageRange?: string;
   allocationJp: number;
   lkpd?: ParsedBookChapterLkpd;
+  modulAjar?: ParsedBookChapterModul;
 }
 
 interface UploadTextbookApiResponse {
@@ -179,9 +207,11 @@ export function TextbookLibraryView({
   textbooks,
   curriculumItems,
   lkpds,
+  modulAjars,
   onRefreshAll,
   onNavigateToMateri,
   onNavigateToLkpd,
+  onNavigateToModul,
   onUseInJournal,
 }: TextbookLibraryViewProps) {
   const [uploadSubject, setUploadSubject] = useState<string>(subjects[0] || '');
@@ -252,6 +282,17 @@ export function TextbookLibraryView({
     });
     return map;
   }, [lkpds]);
+
+  const modulsByBookId = useMemo(() => {
+    const map = new Map<string, ModulAjar[]>();
+    modulAjars.forEach((mod) => {
+      if (!mod.bookId) return;
+      const list = map.get(mod.bookId) || [];
+      list.push(mod);
+      map.set(mod.bookId, list);
+    });
+    return map;
+  }, [modulAjars]);
 
   const filteredBooks = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -400,11 +441,11 @@ export function TextbookLibraryView({
         );
       });
 
-      // 3. Analisis seluruh bab/materi buku + susun LKPD di server
+      // 3. Analisis seluruh bab/materi buku + susun LKPD & Modul Ajar otomatis di server
       setUploadStage(
         isPdf && numPages
-          ? `Membaca ${numPages} halaman, mengekstrak Materi, KD, IPK & menyusun LKPD per bab...`
-          : 'Membaca isi dokumen dengan cermat, mengekstrak Materi/KD/IPK & menyusun LKPD...'
+          ? `Membaca ${numPages} halaman, mengekstrak Materi, KD, IPK, LKPD & Modul Ajar per bab...`
+          : 'Membaca isi dokumen dengan cermat, menyusun Materi/KD/IPK, LKPD & Modul Ajar...'
       );
 
       const response = await fetch('/api/textbooks/analyze', {
@@ -434,7 +475,7 @@ export function TextbookLibraryView({
         );
       }
 
-      setUploadStage('Menyimpan file, daftar Materi/KD/IPK & LKPD Siswa ke database...');
+      setUploadStage('Menyimpan file, daftar Materi/KD/IPK, LKPD & Modul Ajar ke database...');
 
       const detectedGrade: '7' | '8' | '9' =
         uploadGrade !== 'auto'
@@ -515,14 +556,84 @@ export function TextbookLibraryView({
         }
       );
 
-      await saveLkpdsBulk(uid, lkpdPayloads);
+      const gradeRoman = detectedGrade === '7' ? 'VII' : detectedGrade === '8' ? 'VIII' : 'IX';
+      const modulPayloads: Omit<ModulAjar, 'id' | 'ownerId'>[] = payload.chapters.map(
+        (ch, idx) => {
+          const item = chapterItems[idx];
+          const draft = ch.modulAjar;
+          const fallbackMeetings = Math.max(1, Math.round((item.allocationJp || 4) / 2));
+          return {
+            subject: item.subject,
+            gradeLevel: item.gradeLevel,
+            semester: item.semester,
+            elementPai: item.elementPai,
+            kdCode: item.kdCode || '',
+            topicTitle: item.topicTitle,
+            moduleTitle:
+              draft?.moduleTitle ||
+              `Modul Ajar ${item.kdCode ? `${item.kdCode}: ` : ''}${item.topicTitle}`,
+            phase: draft?.phase || `Fase D (Kelas ${gradeRoman})`,
+            allocationJp: item.allocationJp || 6,
+            meetingCount: draft?.meetingCount || fallbackMeetings,
+            kompetensiAwal:
+              draft?.kompetensiAwal ||
+              `Peserta didik telah memiliki pengetahuan awal terkait pokok materi ${item.topicTitle}.`,
+            profilPelajar:
+              draft?.profilPelajar ||
+              'Beriman, bertakwa kepada Tuhan Yang Maha Esa, dan berakhlak mulia; Bernalar kritis; Gotong royong; Mandiri.',
+            saranaPrasarana:
+              draft?.saranaPrasarana ||
+              `Buku "${bookPayload.title}"${item.pageRange ? ` (${item.pageRange})` : ''}, Mushaf Al-Qur’an, papan tulis, dan LKPD.`,
+            targetPesertaDidik:
+              draft?.targetPesertaDidik || `Peserta didik reguler / tipikal Kelas ${gradeRoman} SMP.`,
+            modelPembelajaran:
+              draft?.modelPembelajaran || 'Discovery Learning & Cooperative Learning (Tatap Muka)',
+            capaianPembelajaran: draft?.capaianPembelajaran || item.competencyBasic,
+            tujuanPembelajaran: draft?.tujuanPembelajaran || item.indicators,
+            pemahamanBermakna:
+              draft?.pemahamanBermakna ||
+              `Memahami ${item.topicTitle} menumbuhkan karakter religius dan akhlak mulia.`,
+            pertanyaanPemantik:
+              draft?.pertanyaanPemantik ||
+              `1. Mengapa materi ${item.topicTitle} penting dipelajari?\n2. Bagaimana penerapannya di lingkungan sekolah?`,
+            kegiatanPembelajaran:
+              draft?.kegiatanPembelajaran ||
+              `Pendahuluan: Doa, apersepsi, tujuan belajar.\nKegiatan Inti: Eksplorasi materi ${item.topicTitle} dari buku ajar${item.pageRange ? ` (${item.pageRange})` : ''}.\nPenutup: Refleksi & doa penutup.`,
+            asesmen:
+              draft?.asesmen ||
+              'Asesmen Diagnostik (awal), Formatif (proses & LKPD), dan Sumatif (akhir bab).',
+            pengayaanRemedial:
+              draft?.pengayaanRemedial ||
+              'Pengayaan bagi siswa melampaui KKTP dan Remedial bimbingan terarah bagi siswa di bawah KKTP.',
+            refleksi:
+              draft?.refleksi ||
+              'Refleksi guru dan peserta didik setelah penyelesaian seluruh pertemuan.',
+            bahanBacaan:
+              draft?.bahanBacaan ||
+              `Buku "${bookPayload.title}"${item.pageRange ? ` (${item.pageRange})` : ''}.`,
+            glosarium:
+              draft?.glosarium || `${item.topicTitle}: Tema pembelajaran utama pada bab ini.`,
+            daftarPustaka:
+              draft?.daftarPustaka ||
+              `${bookPayload.title}. Kemendikbudristek RI & Al-Qur’an Terjemah Kemenag RI.`,
+            bookId,
+            curriculumItemId: createdCurriculumIds[idx] || '',
+            pageRange: item.pageRange || '',
+          };
+        }
+      );
+
+      await Promise.all([
+        saveLkpdsBulk(uid, lkpdPayloads),
+        saveModulAjarsBulk(uid, modulPayloads),
+      ]);
       await onRefreshAll();
 
       setExpandedBookIds((prev) => ({ ...prev, [bookId]: true }));
       const pagesNote = numPages ? ` (${numPages} halaman)` : '';
       setFeedback({
         type: 'success',
-        message: `"${bookPayload.title}" berhasil dibaca${pagesNote}. ${chapterItems.length} bab masuk otomatis ke Materi, KD & IPK serta ${lkpdPayloads.length} LKPD siap cetak telah dibuat.`,
+        message: `"${bookPayload.title}" berhasil dibaca${pagesNote}. ${chapterItems.length} bab masuk otomatis ke Materi, ${lkpdPayloads.length} LKPD, dan ${modulPayloads.length} Modul Ajar lengkap siap unduh telah dibuat.`,
         book: { id: bookId, ownerId: uid, ...bookPayload },
       });
     } catch (err) {
@@ -645,11 +756,19 @@ export function TextbookLibraryView({
         <div>
           <h2 className="text-xl font-bold text-slate-900">Perpustakaan Buku &amp; Bahan Ajar</h2>
           <p className="text-sm text-slate-500 mt-0.5">
-            Unggah buku PDF, Word, PowerPoint, Excel, foto scan, atau file teks. Sistem membaca seluruh bab ke Bank Materi, KD &amp; IPK sekaligus menyusun LKPD otomatis per bab.
+            Unggah buku PDF, Word, PowerPoint, Excel, foto scan, atau file teks. Sistem membaca seluruh bab ke Bank Materi, menyusun LKPD, serta membuat Modul Ajar lengkap siap unduh per bab.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          <button
+            type="button"
+            onClick={() => onNavigateToModul()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap"
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>Buka Ruang Modul Ajar</span>
+          </button>
           <button
             type="button"
             onClick={() => onNavigateToLkpd()}
@@ -821,6 +940,14 @@ export function TextbookLibraryView({
               </button>
               <button
                 type="button"
+                onClick={() => onNavigateToModul({ bookId: feedback.book!.id })}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
+              >
+                <Layers className="w-3.5 h-3.5" />
+                <span>Buka Modul Ajar Buku Ini</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigateToLkpd({ bookId: feedback.book!.id })}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
               >
@@ -930,6 +1057,7 @@ export function TextbookLibraryView({
             const theme = getSubjectTheme(book.subject, subjects);
             const bookChapters = chaptersByBookId.get(book.id) || [];
             const bookLkpds = lkpdsByBookId.get(book.id) || [];
+            const bookModuls = modulsByBookId.get(book.id) || [];
             const isExpanded = !!expandedBookIds[book.id];
             const isConfirmDelete = confirmDeleteId === book.id;
 
@@ -954,6 +1082,10 @@ export function TextbookLibraryView({
                         <span className="text-slate-300">·</span>
                         <span className="font-mono text-slate-600 tabular-nums">
                           {bookChapters.length || book.chapterCount} bab
+                        </span>
+                        <span className="text-slate-300">·</span>
+                        <span className="font-mono text-slate-600 tabular-nums">
+                          {bookModuls.length} Modul Ajar
                         </span>
                         <span className="text-slate-300">·</span>
                         <span className="font-mono text-slate-600 tabular-nums">
@@ -989,6 +1121,19 @@ export function TextbookLibraryView({
                       >
                         <BookOpen className="w-4 h-4" />
                         <span>Buka &amp; Baca</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToModul({ bookId: book.id })}
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap ${theme.softButton}`}
+                      >
+                        <Layers className="w-3.5 h-3.5" />
+                        <span>
+                          {bookModuls.length > 0
+                            ? `Modul Ajar (${bookModuls.length})`
+                            : 'Buat Modul Ajar'}
+                        </span>
                       </button>
 
                       {bookLkpds.length > 0 && (
@@ -1086,6 +1231,9 @@ export function TextbookLibraryView({
                         const matchedLkpd =
                           bookLkpds.find((l) => l.curriculumItemId === chapter.id) ||
                           bookLkpds.find((l) => l.topicTitle === chapter.topicTitle);
+                        const matchedModul =
+                          bookModuls.find((m) => m.curriculumItemId === chapter.id) ||
+                          bookModuls.find((m) => m.topicTitle === chapter.topicTitle);
                         return (
                           <div
                             key={chapter.id}
@@ -1130,6 +1278,18 @@ export function TextbookLibraryView({
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+                              {matchedModul && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onNavigateToModul({ bookId: book.id, modulId: matchedModul.id })
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 rounded-lg transition-colors whitespace-nowrap"
+                                >
+                                  <Layers className="w-3.5 h-3.5" />
+                                  <span>Modul Ajar</span>
+                                </button>
+                              )}
                               {matchedLkpd && (
                                 <button
                                   type="button"
@@ -1148,7 +1308,7 @@ export function TextbookLibraryView({
                                 className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap ${theme.softButton}`}
                               >
                                 <FileText className="w-3.5 h-3.5" />
-                                <span>Pakai di Jurnal</span>
+                                <span>Absensi &amp; Jurnal</span>
                               </button>
                             </div>
                           </div>
