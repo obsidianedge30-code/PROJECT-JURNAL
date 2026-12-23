@@ -101,6 +101,9 @@ bun run lint
 # Jalankan unit test murni
 bun run test
 
+# Jalankan integrasi aturan Firestore melalui Firebase Emulator
+bun run test:firestore
+
 # Build aplikasi untuk memastikan bundling berhasil
 bun run build
 ```
@@ -111,7 +114,7 @@ bun run build
 
 Repositori menyediakan file aturan di `firestore.rules` dan rancangan pengujian di `firestore.rules.test.ts`. Sebelum menjalankan pengujian aturan, siapkan Firebase Emulator Suite dan Firebase CLI sesuai environment lokal. Jangan menjalankan pengujian terhadap database produksi.
 
-Pengujian aturan Firestore memerlukan test runner dan Firebase Emulator Suite. File `firestore.rules.test.ts` belum dijalankan oleh script `bun run test` karena dependensi emulator dan konfigurasi terpisah diperlukan. Untuk saat ini, unit test murni dan pemeriksaan build dijalankan otomatis oleh CI, sedangkan pengujian aturan Firestore dilakukan sebagai tahap terpisah setelah emulator disiapkan.
+Pengujian aturan Firestore dijalankan dengan Firebase Emulator melalui `bun run test:firestore`. Perintah ini memulai emulator sementara, memuat `firestore.rules`, menjalankan audit keamanan di `tests/integration/firestore.rules.test.ts`, lalu mematikan emulator. Pengujian tidak menggunakan database produksi. Firebase CLI dan `@firebase/rules-unit-testing` disimpan sebagai dev dependency.
 
 ### Verifikasi manual
 
@@ -128,6 +131,7 @@ Untuk memeriksa aplikasi melalui browser:
 
 - [ ] `bun install --frozen-lockfile` berhasil.
 - [ ] `bun run test` berhasil.
+- [ ] `bun run test:firestore` berhasil jika ada perubahan pada aturan atau akses data.
 - [ ] `bun run lint` berhasil.
 - [ ] `bun run build` berhasil.
 - [ ] Perubahan aturan Firestore sudah ditinjau.
