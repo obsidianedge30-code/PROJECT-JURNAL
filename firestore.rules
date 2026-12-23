@@ -57,7 +57,9 @@ service cloud.firestore {
 
     // --- Relational Master Gate Helpers ---
     function ownsClass(classId) {
-      return isValidId(classId);
+      return isValidId(classId) &&
+        exists(/databases/$(database)/documents/classes/$(classId)) &&
+        get(/databases/$(database)/documents/classes/$(classId)).data.ownerId == request.auth.uid;
     }
 
     function ownsSession(sessionId) {
@@ -446,6 +448,7 @@ service cloud.firestore {
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
       allow update: if isOwnerResource() && isValidId(classId) &&
+        (!('ownerId' in incoming()) || incoming().ownerId == existing().ownerId) &&
         incoming().updatedAt == request.time &&
         (!('name' in incoming()) || (incoming().name is string && incoming().name.size() >= 1 && incoming().name.size() <= 40)) &&
         (!('gradeLevel' in incoming()) || (incoming().gradeLevel in ['7', '8', '9'])) &&
