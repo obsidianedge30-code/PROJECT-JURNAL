@@ -98,17 +98,20 @@ bun install --frozen-lockfile
 # Pemeriksaan tipe TypeScript
 bun run lint
 
+# Jalankan unit test murni
+bun run test
+
 # Build aplikasi untuk memastikan bundling berhasil
 bun run build
 ```
 
-`bun run lint` saat ini menjalankan `tsc --noEmit`, sehingga hanya memeriksa tipe tanpa menghasilkan file output. `bun run build` memeriksa apakah seluruh aplikasi dapat dibundel oleh Vite. Kedua pemeriksaan tersebut juga dijalankan oleh GitHub Actions.
+`bun run test` menjalankan unit test murni di `tests/unit/` menggunakan Bun. `bun run lint` menjalankan `tsc --noEmit`, sehingga hanya memeriksa tipe tanpa menghasilkan file output. `bun run build` memeriksa apakah seluruh aplikasi dapat dibundel oleh Vite. Ketiga pemeriksaan tersebut dijalankan oleh GitHub Actions.
 
 ### Pengujian aturan Firestore
 
 Repositori menyediakan file aturan di `firestore.rules` dan rancangan pengujian di `firestore.rules.test.ts`. Sebelum menjalankan pengujian aturan, siapkan Firebase Emulator Suite dan Firebase CLI sesuai environment lokal. Jangan menjalankan pengujian terhadap database produksi.
 
-Jika test runner sudah dikonfigurasi di environment pengembangan, jalankan test runner tersebut terhadap `firestore.rules.test.ts`. Saat ini belum ada script `test` di `package.json`, sehingga pengujian aturan Firestore belum menjadi bagian dari perintah CI otomatis.
+Pengujian aturan Firestore memerlukan test runner dan Firebase Emulator Suite. File `firestore.rules.test.ts` belum dijalankan oleh script `bun run test` karena dependensi emulator dan konfigurasi terpisah diperlukan. Untuk saat ini, unit test murni dan pemeriksaan build dijalankan otomatis oleh CI, sedangkan pengujian aturan Firestore dilakukan sebagai tahap terpisah setelah emulator disiapkan.
 
 ### Verifikasi manual
 
@@ -124,6 +127,7 @@ Untuk memeriksa aplikasi melalui browser:
 ### Checklist sebelum pull request
 
 - [ ] `bun install --frozen-lockfile` berhasil.
+- [ ] `bun run test` berhasil.
 - [ ] `bun run lint` berhasil.
 - [ ] `bun run build` berhasil.
 - [ ] Perubahan aturan Firestore sudah ditinjau.
