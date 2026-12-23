@@ -85,6 +85,51 @@ Berdasarkan modul yang tersedia di aplikasi, fitur utama PROJECT-JURNAL meliputi
 | `bun run lint` | Menjalankan pemeriksaan tipe TypeScript tanpa menghasilkan file. |
 | `bun run clean` | Menghapus artefak build tertentu. |
 
+## Panduan pengujian
+
+### Pemeriksaan otomatis
+
+Jalankan perintah berikut setelah mengubah kode:
+
+```bash
+# Instal dependensi sesuai bun.lock
+bun install --frozen-lockfile
+
+# Pemeriksaan tipe TypeScript
+bun run lint
+
+# Build aplikasi untuk memastikan bundling berhasil
+bun run build
+```
+
+`bun run lint` saat ini menjalankan `tsc --noEmit`, sehingga hanya memeriksa tipe tanpa menghasilkan file output. `bun run build` memeriksa apakah seluruh aplikasi dapat dibundel oleh Vite. Kedua pemeriksaan tersebut juga dijalankan oleh GitHub Actions.
+
+### Pengujian aturan Firestore
+
+Repositori menyediakan file aturan di `firestore.rules` dan rancangan pengujian di `firestore.rules.test.ts`. Sebelum menjalankan pengujian aturan, siapkan Firebase Emulator Suite dan Firebase CLI sesuai environment lokal. Jangan menjalankan pengujian terhadap database produksi.
+
+Jika test runner sudah dikonfigurasi di environment pengembangan, jalankan test runner tersebut terhadap `firestore.rules.test.ts`. Saat ini belum ada script `test` di `package.json`, sehingga pengujian aturan Firestore belum menjadi bagian dari perintah CI otomatis.
+
+### Verifikasi manual
+
+Untuk memeriksa aplikasi melalui browser:
+
+1. Jalankan `bun run dev`.
+2. Buka alamat lokal yang ditampilkan oleh server.
+3. Uji login menggunakan akun Firebase khusus development.
+4. Periksa modul utama: jurnal, jadwal, kelas/siswa, presensi, nilai, analitik, kurikulum, modul ajar, LKPD, dan perpustakaan buku.
+5. Uji alur ekspor dan pembacaan PDF bila fitur tersebut digunakan.
+6. Pastikan tidak ada error di Console browser dan tidak ada data sensitif yang tercetak di log.
+
+### Checklist sebelum pull request
+
+- [ ] `bun install --frozen-lockfile` berhasil.
+- [ ] `bun run lint` berhasil.
+- [ ] `bun run build` berhasil.
+- [ ] Perubahan aturan Firestore sudah ditinjau.
+- [ ] Pengujian manual pada modul yang terdampak sudah dilakukan.
+- [ ] Tidak ada file `.env`, kredensial, atau data siswa yang ikut ter-commit.
+
 ## GitHub Actions
 
 Workflow CI berada di `.github/workflows/ci.yml` dan berjalan pada:
