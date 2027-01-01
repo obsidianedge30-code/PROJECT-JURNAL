@@ -6,6 +6,7 @@ import { MetricCards } from './class-analytics/MetricCards';
 import { SubjectFilterBar } from './class-analytics/SubjectFilterBar';
 import { useClassAnalyticsData } from './class-analytics/useClassAnalyticsData';
 import { useAbsenceAnalytics } from './class-analytics/useAbsenceAnalytics';
+import { useClassGapAnalysis } from './class-analytics/useClassGapAnalysis';
 import { type Assessment, type AttendanceSession, type ClassRoom, type CurriculumItem, type Student, type TeacherProfile, type TeachingJournal, type WorkspaceTab } from '../types/pai';
 
 interface ClassAnalyticsViewProps {
@@ -80,6 +81,7 @@ export function ClassAnalyticsView({
 } = {
     ...analyticsData,
     ...useAbsenceAnalytics({ activeSubject, classAnalyticsList: analyticsData.classAnalyticsList }),
+    ...useClassGapAnalysis({ activeClassId: analyticsData.activeClassId, activeSubject, classAnalyticsList: analyticsData.classAnalyticsList, classes, students }),
   };
 
 
