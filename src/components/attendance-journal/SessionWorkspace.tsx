@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { BookOpen, Check, Copy, FileText, Loader2, Save, Sparkles } from 'lucide-react';
+import { BookOpen, Check, Copy, FileText, Loader2, Printer, Save, Sparkles } from 'lucide-react';
 import type { ChapterSubMaterialItem } from '../../lib/curriculumHelpers';
 import type { SubjectTheme } from '../../lib/subjectTheme';
 import { ATTENDANCE_LABELS } from '../../types/pai';
@@ -106,6 +106,15 @@ export function SessionWorkspace({
             </p>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              title="Cetak lembar presensi"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Cetak</span>
+            </button>
             {previousSessionLabel && (
               <button
                 type="button"

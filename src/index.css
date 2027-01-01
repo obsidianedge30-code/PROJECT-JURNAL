@@ -29,4 +29,7 @@
   body {
     background-color: #ffffff !important;
   }
+  main {
+    padding: 0 !important;
+  }
 }

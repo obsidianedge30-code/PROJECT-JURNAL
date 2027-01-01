@@ -25,6 +25,7 @@ import { JournalFormModal } from './attendance-journal/JournalFormModal';
 import { JournalHistoryView } from './attendance-journal/JournalHistoryView';
 import { SessionSidebar } from './attendance-journal/SessionSidebar';
 import { SessionWorkspace } from './attendance-journal/SessionWorkspace';
+import { PrintableAttendanceSheet } from './attendance-journal/PrintableAttendanceSheet';
 import { formatIndonesianDate, getTodayIsoDate } from '../lib/validation';
 import {
   subjectUsesPaiElements,
@@ -834,7 +835,8 @@ export function AttendanceJournalView({
   };
 
   return (
-    <div className="space-y-6">
+    <>
+    <div className="space-y-6 print:hidden">
       <AttendanceHeader
         activeClass={activeClass}
         activeSubject={activeSubject}
@@ -1010,5 +1012,21 @@ export function AttendanceJournalView({
         />
       )}
     </div>
+    {activeClass && (
+      <div className="hidden print:block">
+        <PrintableAttendanceSheet
+          activeClass={activeClass}
+          activeSubject={activeSubject}
+          date={date}
+          meetingNumber={meetingNumber}
+          periodRange={periodRange}
+          topic={topic}
+          students={classStudents}
+          statusMap={statusMap}
+          noteMap={noteMap}
+        />
+      </div>
+    )}
+    </>
   );
 }
