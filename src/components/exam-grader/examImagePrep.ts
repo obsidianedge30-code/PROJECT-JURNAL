@@ -117,6 +117,8 @@ export async function decodeTiffFileToJpeg(
   };
 }
 
+import { prepareHeicExamFile, prepareTiffExamFile } from './examHeicTiffPrep';
+
 export async function prepareUniversalExamFile(file: File): Promise<PreparedExamFilePayload> {
   if (file.size > 20 * 1024 * 1024) {
     throw new Error('Ukuran file maksimal 20 MB.');
@@ -167,91 +169,11 @@ export async function prepareUniversalExamFile(file: File): Promise<PreparedExam
     };
   }
 
-  const isHeic =
-    lowerMime.includes('heic') ||
-    lowerMime.includes('heif') ||
-    /\.(heic|heif)$/i.test(lowerName);
+  const heicPrepared = await prepareHeicExamFile(file);
+  if (heicPrepared) return heicPrepared;
 
-  if (isHeic) {
-    try {
-      const nativeDecoded = await prepareExamImageFromBlob(file);
-      return {
-        kind: 'image',
-        fileName: file.name,
-        fileSizeBytes: file.size,
-        previewDataUrl: nativeDecoded.dataUrl,
-        mimeType: nativeDecoded.mimeType,
-        dataBase64: nativeDecoded.base64,
-        extractedTextFallback: '',
-        extractedPageImages: [],
-      };
-    } catch {
-      try {
-        const heic2any = (await import('heic2any')).default;
-        const converted = await heic2any({
-          blob: file,
-          toType: 'image/jpeg',
-          quality: 0.9,
-        });
-        const jpegBlob = Array.isArray(converted) ? converted[0] : converted;
-        const prepared = await prepareExamImageFromBlob(jpegBlob);
-        return {
-          kind: 'image',
-          fileName: file.name,
-          fileSizeBytes: file.size,
-          previewDataUrl: prepared.dataUrl,
-          mimeType: prepared.mimeType,
-          dataBase64: prepared.base64,
-          extractedTextFallback: '',
-          extractedPageImages: [],
-        };
-      } catch {
-        // Fallback: kirim raw HEIC/HEIF ke server untuk dikonversi dengan heic-convert / Gemini native HEIC
-        if (file.size > 14 * 1024 * 1024) {
-          throw new Error('Ukuran file HEIC maksimal 14 MB.');
-        }
-        return {
-          kind: 'image',
-          fileName: file.name,
-          fileSizeBytes: file.size,
-          previewDataUrl: '',
-          mimeType: lowerName.endsWith('.heif') ? 'image/heif' : 'image/heic',
-          dataBase64: await fileToBase64(file),
-          extractedTextFallback: '',
-          extractedPageImages: [],
-        };
-      }
-    }
-  }
-
-  const isTiff = lowerMime.includes('tiff') || /\.(tif|tiff)$/i.test(lowerName);
-  if (isTiff) {
-    try {
-      const nativeDecoded = await prepareExamImageFromBlob(file);
-      return {
-        kind: 'image',
-        fileName: file.name,
-        fileSizeBytes: file.size,
-        previewDataUrl: nativeDecoded.dataUrl,
-        mimeType: nativeDecoded.mimeType,
-        dataBase64: nativeDecoded.base64,
-        extractedTextFallback: '',
-        extractedPageImages: [],
-      };
-    } catch {
-      const tiffDecoded = await decodeTiffFileToJpeg(file);
-      return {
-        kind: 'image',
-        fileName: file.name,
-        fileSizeBytes: file.size,
-        previewDataUrl: tiffDecoded.dataUrl,
-        mimeType: tiffDecoded.mimeType,
-        dataBase64: tiffDecoded.base64,
-        extractedTextFallback: '',
-        extractedPageImages: [],
-      };
-    }
-  }
+  const tiffPrepared = await prepareTiffExamFile(file);
+  if (tiffPrepared) return tiffPrepared;
 
   // Gambar standar (JPG, PNG, WEBP, AVIF, BMP, GIF, JFIF, SVG) atau file foto tak dikenal
   try {
