@@ -1,6 +1,5 @@
 import type { Dispatch, FormEvent, SetStateAction } from 'react';
 import { X } from 'lucide-react';
-import { PAI_ELEMENTS, subjectUsesPaiElements } from '../../types/pai';
 import type { ElementPai, ModulAjar } from '../../types/pai';
 
 interface ModulEditorModalProps {
@@ -56,6 +55,11 @@ interface ModulEditorModalProps {
   setShowEditor: Dispatch<SetStateAction<boolean>>;
   subjects: string[];
 }
+
+import { ModulClosingFields } from './ModulClosingFields';
+import { ModulIdentityFields } from './ModulIdentityFields';
+import { ModulPlanningFields } from './ModulPlanningFields';
+import { ModulTitleFields } from './ModulTitleFields';
 
 export function ModulEditorModal({
   editingModul,
@@ -127,262 +131,65 @@ export function ModulEditorModal({
         </div>
 
         <form onSubmit={(e) => void handleSaveEditor(e)} className="flex-1 overflow-y-auto p-5 space-y-4">
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Mata Pelajaran</label>
-              <select
-                value={formSubject}
-                onChange={(e) => setFormSubject(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-              >
-                {subjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Kelas</label>
-              <select
-                value={formGrade}
-                onChange={(e) => setFormGrade(e.target.value as '7' | '8' | '9')}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="7">Kelas VII (7)</option>
-                <option value="8">Kelas VIII (8)</option>
-                <option value="9">Kelas IX (9)</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Semester</label>
-              <select
-                value={formSemester}
-                onChange={(e) => setFormSemester(e.target.value as 'Ganjil' | 'Genap')}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-              >
-                <option value="Ganjil">Ganjil</option>
-                <option value="Genap">Genap</option>
-              </select>
-            </div>
-          </div>
+          <ModulIdentityFields
+            formGrade={formGrade}
+            formSemester={formSemester}
+            formSubject={formSubject}
+            setFormGrade={setFormGrade}
+            setFormSemester={setFormSemester}
+            setFormSubject={setFormSubject}
+            subjects={subjects}
+          />
 
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Kode Bab</label>
-              <input
-                type="text"
-                value={formKdCode}
-                onChange={(e) => setFormKdCode(e.target.value)}
-                placeholder="Bab 1"
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-medium text-slate-700 mb-1">Judul Materi Pokok *</label>
-              <input
-                type="text"
-                required
-                value={formTopicTitle}
-                onChange={(e) => setFormTopicTitle(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">JP / Pertemuan</label>
-              <div className="flex gap-1.5">
-                <input
-                  type="number"
-                  min={1}
-                  max={60}
-                  value={formJp}
-                  onChange={(e) => setFormJp(e.target.value)}
-                  title="Total JP"
-                  className="w-1/2 px-2 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-                />
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={formMeetings}
-                  onChange={(e) => setFormMeetings(e.target.value)}
-                  title="Jumlah Pertemuan"
-                  className="w-1/2 px-2 py-2 text-xs border border-slate-300 rounded-lg font-mono"
-                />
-              </div>
-            </div>
-          </div>
+          <ModulTitleFields
+            formElement={formElement}
+            formJp={formJp}
+            formKdCode={formKdCode}
+            formMeetings={formMeetings}
+            formModuleTitle={formModuleTitle}
+            formSubject={formSubject}
+            formTopicTitle={formTopicTitle}
+            setFormElement={setFormElement}
+            setFormJp={setFormJp}
+            setFormKdCode={setFormKdCode}
+            setFormMeetings={setFormMeetings}
+            setFormModuleTitle={setFormModuleTitle}
+            setFormTopicTitle={setFormTopicTitle}
+          />
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Judul Modul Ajar</label>
-              <input
-                type="text"
-                value={formModuleTitle}
-                onChange={(e) => setFormModuleTitle(e.target.value)}
-                placeholder="Modul Ajar Bab 1: ..."
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            {subjectUsesPaiElements(formSubject) && (
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Elemen PAI</label>
-                <select
-                  value={formElement}
-                  onChange={(e) => setFormElement(e.target.value as ElementPai)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                >
-                  {PAI_ELEMENTS.map((el) => (
-                    <option key={el} value={el}>{el}</option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
+          <ModulPlanningFields
+            formCp={formCp}
+            formKompetensiAwal={formKompetensiAwal}
+            formPemahaman={formPemahaman}
+            formPemantik={formPemantik}
+            formProfilPelajar={formProfilPelajar}
+            formSaranaPrasarana={formSaranaPrasarana}
+            formTujuan={formTujuan}
+            setFormCp={setFormCp}
+            setFormKompetensiAwal={setFormKompetensiAwal}
+            setFormPemahaman={setFormPemahaman}
+            setFormPemantik={setFormPemantik}
+            setFormProfilPelajar={setFormProfilPelajar}
+            setFormSaranaPrasarana={setFormSaranaPrasarana}
+            setFormTujuan={setFormTujuan}
+          />
 
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Kompetensi Awal</label>
-            <textarea
-              rows={2}
-              value={formKompetensiAwal}
-              onChange={(e) => setFormKompetensiAwal(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Profil Pelajar Pancasila &amp; PPRA</label>
-              <textarea
-                rows={2}
-                value={formProfilPelajar}
-                onChange={(e) => setFormProfilPelajar(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Sarana &amp; Prasarana</label>
-              <textarea
-                rows={2}
-                value={formSaranaPrasarana}
-                onChange={(e) => setFormSaranaPrasarana(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Capaian Pembelajaran (CP / KD)</label>
-              <textarea
-                rows={3}
-                value={formCp}
-                onChange={(e) => setFormCp(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Tujuan Pembelajaran</label>
-              <textarea
-                rows={3}
-                value={formTujuan}
-                onChange={(e) => setFormTujuan(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Pemahaman Bermakna</label>
-              <textarea
-                rows={2}
-                value={formPemahaman}
-                onChange={(e) => setFormPemahaman(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Pertanyaan Pemantik</label>
-              <textarea
-                rows={2}
-                value={formPemantik}
-                onChange={(e) => setFormPemantik(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">
-              Kegiatan Pembelajaran (Per Pertemuan)
-            </label>
-            <textarea
-              rows={6}
-              value={formKegiatan}
-              onChange={(e) => setFormKegiatan(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg font-sans"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Asesmen</label>
-              <textarea
-                rows={3}
-                value={formAsesmen}
-                onChange={(e) => setFormAsesmen(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Pengayaan &amp; Remedial</label>
-              <textarea
-                rows={3}
-                value={formPengayaan}
-                onChange={(e) => setFormPengayaan(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Refleksi</label>
-              <textarea
-                rows={3}
-                value={formRefleksi}
-                onChange={(e) => setFormRefleksi(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Bahan Bacaan</label>
-              <textarea
-                rows={3}
-                value={formBahanBacaan}
-                onChange={(e) => setFormBahanBacaan(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">Glosarium</label>
-              <textarea
-                rows={3}
-                value={formGlosarium}
-                onChange={(e) => setFormGlosarium(e.target.value)}
-                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-slate-700 mb-1">Daftar Pustaka</label>
-            <textarea
-              rows={2}
-              value={formDaftarPustaka}
-              onChange={(e) => setFormDaftarPustaka(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-            />
-          </div>
+          <ModulClosingFields
+            formAsesmen={formAsesmen}
+            formBahanBacaan={formBahanBacaan}
+            formDaftarPustaka={formDaftarPustaka}
+            formGlosarium={formGlosarium}
+            formKegiatan={formKegiatan}
+            formPengayaan={formPengayaan}
+            formRefleksi={formRefleksi}
+            setFormAsesmen={setFormAsesmen}
+            setFormBahanBacaan={setFormBahanBacaan}
+            setFormDaftarPustaka={setFormDaftarPustaka}
+            setFormGlosarium={setFormGlosarium}
+            setFormKegiatan={setFormKegiatan}
+            setFormPengayaan={setFormPengayaan}
+            setFormRefleksi={setFormRefleksi}
+          />
 
           <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
             <button
