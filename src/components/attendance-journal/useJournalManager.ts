@@ -1,17 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import type * as React from 'react';
 import { buildChapterSubMaterialPlan, compareCurriculumOrder } from '../../lib/curriculumHelpers';
 import { downloadCsv } from '../../lib/csvExport';
 import { deleteJournal, saveJournal } from '../../lib/firestoreService';
 import { getTodayIsoDate } from '../../lib/validation';
 import { subjectUsesPaiElements } from '../../types/pai';
-import type {
-  ClassRoom,
-  CurriculumItem,
-  ElementPai,
-  TeachingJournal,
-  Textbook,
-} from '../../types/pai';
+import type { ClassRoom, CurriculumItem, TeachingJournal, Textbook } from '../../types/pai';
 
 interface UseJournalManagerParams {
   uid: string;
@@ -25,6 +19,8 @@ interface UseJournalManagerParams {
   onRefreshAll: () => Promise<void>;
 }
 
+import { useJournalFormState } from './useJournalFormState';
+
 export function useJournalManager({
   uid,
   subjects,
@@ -37,26 +33,44 @@ export function useJournalManager({
   onRefreshAll,
 }: UseJournalManagerParams) {
 // --- Riwayat Jurnal State & Actions ---
-const [filterJournalSubject, setFilterJournalSubject] = useState<string>('all');
-const [filterJournalClassId, setFilterJournalClassId] = useState<string>('all');
-const [filterJournalElement, setFilterJournalElement] = useState<string>('all');
-const [showJournalModal, setShowJournalModal] = useState(false);
-const [editingJournal, setEditingJournal] = useState<TeachingJournal | null>(null);
-const [jClassId, setJClassId] = useState(activeClass?.id || '');
-const [jSubject, setJSubject] = useState(activeSubject);
-const [jDate, setJDate] = useState(getTodayIsoDate());
-const [jPeriodRange, setJPeriodRange] = useState('Jam ke 1-3');
-const [jElementPai, setJElementPai] = useState<ElementPai>("Al-Qur'an dan Hadis");
-const [jTopic, setJTopic] = useState('');
-const [jObjective, setJObjective] = useState('');
-const [jActivities, setJActivities] = useState('');
-const [jReflection, setJReflection] = useState('');
-const [jFollowUp, setJFollowUp] = useState('');
-const [jAttendanceSummary, setJAttendanceSummary] = useState('');
-const [jChapterId, setJChapterId] = useState('');
-const [jSubIdx, setJSubIdx] = useState<number | null>(null);
-const [jSaving, setJSaving] = useState(false);
-const [jDeletingId, setJDeletingId] = useState<string | null>(null);
+const journalForm = useJournalFormState({ activeClass, activeSubject });
+const {
+  filterJournalSubject,
+  filterJournalClassId,
+  filterJournalElement,
+  setShowJournalModal,
+  editingJournal,
+  setEditingJournal,
+  jClassId,
+  setJClassId,
+  jSubject,
+  setJSubject,
+  jDate,
+  setJDate,
+  jPeriodRange,
+  setJPeriodRange,
+  jElementPai,
+  setJElementPai,
+  jTopic,
+  setJTopic,
+  jObjective,
+  setJObjective,
+  jActivities,
+  setJActivities,
+  jReflection,
+  setJReflection,
+  jFollowUp,
+  setJFollowUp,
+  jAttendanceSummary,
+  setJAttendanceSummary,
+  jChapterId,
+  setJChapterId,
+  setJSubIdx,
+  jSaving,
+  setJSaving,
+  jDeletingId,
+  setJDeletingId,
+} = journalForm;
 
 const filteredJournals = useMemo(() => {
   return journals.filter((j) => {
@@ -210,43 +224,7 @@ const handleExportJournalCsv = () => {
   );
 };
 return {
-  filterJournalSubject,
-  setFilterJournalSubject,
-  filterJournalClassId,
-  setFilterJournalClassId,
-  filterJournalElement,
-  setFilterJournalElement,
-  showJournalModal,
-  setShowJournalModal,
-  editingJournal,
-  jClassId,
-  setJClassId,
-  jSubject,
-  setJSubject,
-  jDate,
-  setJDate,
-  jPeriodRange,
-  setJPeriodRange,
-  jElementPai,
-  setJElementPai,
-  jTopic,
-  setJTopic,
-  jObjective,
-  setJObjective,
-  jActivities,
-  setJActivities,
-  jReflection,
-  setJReflection,
-  jFollowUp,
-  setJFollowUp,
-  jAttendanceSummary,
-  setJAttendanceSummary,
-  jChapterId,
-  setJChapterId,
-  jSubIdx,
-  setJSubIdx,
-  jSaving,
-  jDeletingId,
+  ...journalForm,
   filteredJournals,
   jClassObj,
   jAvailableChapters,
