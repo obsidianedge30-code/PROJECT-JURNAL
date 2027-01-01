@@ -14,6 +14,7 @@ import { PrintableAttendanceSheet } from './attendance-journal/PrintableAttendan
 import { useAttendanceRekap } from './attendance-journal/useAttendanceRekap';
 import { useJournalManager } from './attendance-journal/useJournalManager';
 import { useSessionForm } from './attendance-journal/useSessionForm';
+import { useSessionActions } from './attendance-journal/useSessionActions';
 import { formatIndonesianDate } from '../lib/validation';
 import { type AttendanceSession, type ClassRoom, type CurriculumItem, type Student, type TeachingJournal, type Textbook } from '../types/pai';
 
@@ -105,6 +106,8 @@ export function AttendanceJournalView({
 
 
 
+  const sessionForm = useSessionForm({ uid, activeClass, activeSubject, classStudents, classSessions, journals, availableChapters, textbookById, presetCurriculumItem, onClearPreset, setSubView });
+
   const {
     activeSessionId,
     setActiveSessionId,
@@ -146,7 +149,10 @@ export function AttendanceJournalView({
     handleCopyPreviousAttendance,
     handleSaveUnified,
     handleDeleteSession,
-  } = useSessionForm({ uid, activeClass, activeSubject, classStudents, classSessions, journals, availableChapters, textbookById, presetCurriculumItem, onClearPreset, setSubView, onRefreshAll });
+  } = {
+    ...sessionForm,
+    ...useSessionActions({ form: sessionForm, uid, activeClass, activeSubject, classStudents, classSessions, journals, onRefreshAll }),
+  };
 
   const {
     filterJournalSubject,
