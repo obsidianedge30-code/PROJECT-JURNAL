@@ -1,16 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  BookOpen,
-  Check,
   ClipboardCheck,
-  Download,
-  FileText,
-  Pencil,
-  Plus,
-  Printer,
-  Save,
-  Sparkles,
-  Trash2,
 } from 'lucide-react';
 import { downloadCsv } from '../lib/csvExport';
 import {
@@ -29,11 +19,14 @@ import {
   upsertLinkedJournal,
 } from '../lib/firestoreService';
 import { getSubjectTheme } from '../lib/subjectTheme';
+import { AttendanceHeader } from './attendance-journal/AttendanceHeader';
+import { AttendanceRekapView } from './attendance-journal/AttendanceRekapView';
+import { JournalFormModal } from './attendance-journal/JournalFormModal';
+import { JournalHistoryView } from './attendance-journal/JournalHistoryView';
+import { SessionSidebar } from './attendance-journal/SessionSidebar';
+import { SessionWorkspace } from './attendance-journal/SessionWorkspace';
 import { formatIndonesianDate, getTodayIsoDate } from '../lib/validation';
 import {
-  ATTENDANCE_LABELS,
-  PAI_CURRICULUM_TEMPLATES,
-  PAI_ELEMENTS,
   subjectUsesPaiElements,
   type AttendanceEntry,
   type AttendanceSession,
@@ -787,108 +780,21 @@ export function AttendanceJournalView({
 
   return (
     <div className="space-y-6">
-      {/* Top Bar */}
-      <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">
-            Absensi &amp; Jurnal Mengajar Terpadu
-          </h2>
-          <p className="text-sm text-slate-500 mt-0.5">
-            Pilih bab dan sub-materi khusus bab tersebut, tandai kehadiran siswa, lalu simpan absensi sekaligus jurnal dalam satu langkah.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          {subView !== 'riwayat' && classes.length > 0 && (
-            <select
-              value={activeClass?.id || ''}
-              onChange={(e) => {
-                onSelectClass(e.target.value);
-                setActiveSessionId('new');
-                setSelectedChapterId('');
-                setSelectedSubIdx(null);
-                setSavedNotice(null);
-              }}
-              className="px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white text-slate-800 font-medium"
-            >
-              {classes.map((c) => (
-                <option key={c.id} value={c.id}>
-                  Kelas {c.name}
-                </option>
-              ))}
-            </select>
-          )}
-
-          <div className="inline-flex p-1 bg-slate-200/70 rounded-lg">
-            <button
-              type="button"
-              onClick={() => setSubView('catat')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                subView === 'catat'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Catat Pertemuan
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubView('riwayat')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                subView === 'riwayat'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Riwayat Jurnal ({journals.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setSubView('rekap')}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                subView === 'rekap'
-                  ? 'bg-white text-slate-900 shadow-xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Rekap Siswa
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Subject Switcher (for Catat & Rekap) */}
-      {subView !== 'riwayat' && (
-        <div className="no-print flex flex-wrap items-center gap-2">
-          {subjects.map((subj) => {
-            const theme = getSubjectTheme(subj, subjects);
-            const active = subj === activeSubject;
-            return (
-              <button
-                key={subj}
-                type="button"
-                onClick={() => {
-                  onSelectSubject(subj);
-                  setActiveSessionId('new');
-                  setSelectedChapterId('');
-                  setSelectedSubIdx(null);
-                  setSavedNotice(null);
-                }}
-                className={`inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-semibold rounded-lg border transition-colors whitespace-nowrap ${
-                  active ? theme.activeSegment : theme.inactiveSegment
-                }`}
-              >
-                <span
-                  className={`w-2.5 h-2.5 rounded-xs shrink-0 ${active ? 'bg-white' : theme.swatchBg}`}
-                  aria-hidden="true"
-                />
-                <span>{subj}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-
+      <AttendanceHeader
+        activeClass={activeClass}
+        activeSubject={activeSubject}
+        classes={classes}
+        journals={journals}
+        onSelectClass={onSelectClass}
+        onSelectSubject={onSelectSubject}
+        setActiveSessionId={setActiveSessionId}
+        setSavedNotice={setSavedNotice}
+        setSelectedChapterId={setSelectedChapterId}
+        setSelectedSubIdx={setSelectedSubIdx}
+        setSubView={setSubView}
+        subView={subView}
+        subjects={subjects}
+      />
       {/* SUBVIEW 1: CATAT PERTEMUAN TERPADU */}
       {subView === 'catat' && (
         <>
@@ -907,432 +813,57 @@ export function AttendanceJournalView({
           ) : (
             <div className="grid lg:grid-cols-12 gap-6 items-start">
               {/* Session History Sidebar */}
-              <aside className={`lg:col-span-4 bg-white border rounded-xl overflow-hidden ${subjectTheme.borderTint}`}>
-                <div
-                  className={`p-4 border-b flex items-center justify-between gap-2 ${subjectTheme.surfaceTint} ${subjectTheme.headerBorderTint}`}
-                >
-                  <h3 className={`text-xs font-semibold ${subjectTheme.textAccent}`}>
-                    Riwayat Pertemuan ({classSessions.length})
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActiveSessionId('new');
-                      resetFormFieldsForNew();
-                      setSavedNotice(null);
-                    }}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium rounded-md whitespace-nowrap transition-colors ${subjectTheme.solidButton}`}
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Pertemuan Baru</span>
-                  </button>
-                </div>
-
-                <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
-                  {classSessions.length === 0 ? (
-                    <div className="p-6 text-center text-xs text-slate-500">
-                      Belum ada pertemuan tercatat untuk {activeSubject} Kelas {activeClass.name}.
-                    </div>
-                  ) : (
-                    classSessions.map((ses) => {
-                      const active = ses.id === activeSessionId;
-                      const isConfirming = confirmDeleteSessionId === ses.id;
-                      const isDeleting = deletingSessionId === ses.id;
-                      const hasSyncedJournal = journals.some((j) => j.id === `jrn_${ses.id}`);
-                      return (
-                        <div
-                          key={ses.id}
-                          className={`p-4 transition-colors space-y-2 ${
-                            active ? subjectTheme.activeListRow : 'hover:bg-slate-50'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActiveSessionId(ses.id);
-                              setSavedNotice(null);
-                            }}
-                            className="w-full text-left space-y-1"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span
-                                className={`text-sm font-semibold ${
-                                  active ? subjectTheme.textAccent : 'text-slate-900'
-                                }`}
-                              >
-                                Pertemuan ke-{ses.meetingNumber} {active && '(Diedit)'}
-                              </span>
-                              <span className="font-mono text-xs text-slate-500 tabular-nums">
-                                {formatIndonesianDate(ses.date)}
-                              </span>
-                            </div>
-                            {ses.topic && (
-                              <p className="text-xs text-slate-700 font-medium line-clamp-2">
-                                {ses.topic}
-                              </p>
-                            )}
-                            {ses.nextTopic && (
-                              <p className="text-[11px] text-slate-500 truncate">
-                                Lanjutan: {ses.nextTopic}
-                              </p>
-                            )}
-                            <p className="text-xs text-slate-600 tabular-nums">
-                              H {ses.presentCount} · S {ses.sickCount} · I {ses.permitCount} · A{' '}
-                              {ses.absentCount}
-                              {hasSyncedJournal ? ' · Jurnal Tersimpan' : ''}
-                            </p>
-                          </button>
-
-                          <div className="flex items-center justify-between pt-1 text-xs">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setActiveSessionId(ses.id);
-                                setSavedNotice(null);
-                              }}
-                              className={`font-medium hover:underline ${subjectTheme.subTextAccent}`}
-                            >
-                              {active ? 'Sedang Dipilih' : 'Buka / Ubah'}
-                            </button>
-
-                            {isConfirming ? (
-                              <div className="inline-flex items-center gap-1.5 bg-rose-50 border border-rose-200 rounded px-2 py-0.5">
-                                <button
-                                  type="button"
-                                  disabled={isDeleting}
-                                  onClick={() => void handleDeleteSession(ses.id)}
-                                  className="px-1.5 py-0.5 text-[11px] font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded disabled:opacity-50"
-                                >
-                                  {isDeleting ? 'Menghapus...' : 'Ya, Hapus'}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteSessionId(null)}
-                                  className="px-1 py-0.5 text-[11px] text-slate-600 hover:text-slate-900"
-                                >
-                                  Batal
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteSessionId(ses.id)}
-                                className="text-slate-400 hover:text-rose-600 font-medium"
-                              >
-                                Hapus
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              </aside>
-
+              <SessionSidebar
+                activeClass={activeClass}
+                activeSessionId={activeSessionId}
+                activeSubject={activeSubject}
+                classSessions={classSessions}
+                confirmDeleteSessionId={confirmDeleteSessionId}
+                deletingSessionId={deletingSessionId}
+                handleDeleteSession={handleDeleteSession}
+                journals={journals}
+                resetFormFieldsForNew={resetFormFieldsForNew}
+                setActiveSessionId={setActiveSessionId}
+                setConfirmDeleteSessionId={setConfirmDeleteSessionId}
+                setSavedNotice={setSavedNotice}
+                subjectTheme={subjectTheme}
+              />
               {/* Unified Attendance + Journal Workspace */}
-              <section className={`lg:col-span-8 bg-white border rounded-xl overflow-hidden ${subjectTheme.borderTint}`}>
-                <div
-                  className={`p-5 border-b space-y-4 ${subjectTheme.surfaceTint} ${subjectTheme.headerBorderTint}`}
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <h3 className={`text-base font-semibold ${subjectTheme.textAccent}`}>
-                        {activeSessionId === 'new'
-                          ? `Catat Pertemuan Baru · Kelas ${activeClass.name}`
-                          : `Ubah Pertemuan ke-${meetingNumber} · Kelas ${activeClass.name}`}
-                      </h3>
-                      <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                        {activeSubject} · Hadir: {counts.H} · Sakit: {counts.S} · Izin: {counts.I}{' '}
-                        · Alpa: {counts.A}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleMarkAllPresent}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
-                    >
-                      <Check className="w-3.5 h-3.5 text-emerald-700" />
-                      <span>Tandai Hadir Semua</span>
-                    </button>
-                  </div>
-
-                  {/* Row 1: Tanggal, Pertemuan, Jam Pelajaran */}
-                  <div className="grid sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal</label>
-                      <input
-                        type="date"
-                        value={date}
-                        onChange={(e) => setDate(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs sm:text-sm font-mono border border-slate-300 rounded-lg bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Pertemuan Ke-
-                      </label>
-                      <input
-                        type="number"
-                        min={1}
-                        max={200}
-                        value={meetingNumber}
-                        onChange={(e) => setMeetingNumber(e.target.value)}
-                        className="w-full px-3 py-1.5 text-xs sm:text-sm font-mono tabular-nums border border-slate-300 rounded-lg bg-white"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Jam Pelajaran
-                      </label>
-                      <input
-                        type="text"
-                        maxLength={30}
-                        value={periodRange}
-                        onChange={(e) => setPeriodRange(e.target.value)}
-                        placeholder="Jam ke 1-3"
-                        className="w-full px-3 py-1.5 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white"
-                      />
-                    </div>
-                  </div>
-
-                  {/* STRICT BAB -> SUB-MATERI CASCADING PICKER */}
-                  <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <BookOpen className="w-4 h-4 text-emerald-700 shrink-0" />
-                        <span className="text-xs font-bold text-slate-900">
-                          Pilih Bab &amp; Sub-Materi Buku Ajar (Kelas {activeClass.gradeLevel})
-                        </span>
-                      </div>
-                      {selectedBook && (
-                        <span className="text-[11px] font-medium text-slate-600">
-                          Buku: {selectedBook.title}
-                          {selectedChapter?.pageRange ? ` · ${selectedChapter.pageRange}` : ''}
-                        </span>
-                      )}
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                          1. Pilih Bab ({activeSubject})
-                        </label>
-                        <select
-                          value={selectedChapterId}
-                          onChange={(e) => handleSelectChapter(e.target.value)}
-                          className="w-full px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white text-slate-800"
-                        >
-                          <option value="">-- Pilih Bab Resmi --</option>
-                          {availableChapters.map((ch) => (
-                            <option key={ch.id} value={ch.id}>
-                              {ch.kdCode ? `${ch.kdCode}: ` : ''}
-                              {ch.topicTitle} (Sem {ch.semester} · {ch.allocationJp} JP)
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                          2. Pilih Sub-Materi {selectedChapter ? `(${selectedChapter.kdCode || 'Bab Terpilih'})` : ''}
-                        </label>
-                        {selectedChapter ? (
-                          <select
-                            value={selectedSubIdx === null ? '' : String(selectedSubIdx)}
-                            onChange={(e) => {
-                              const idx = Number(e.target.value);
-                              if (!Number.isNaN(idx) && chapterSubPlan[idx]) {
-                                applySubMaterial(selectedChapter, idx, chapterSubPlan[idx]);
-                              }
-                            }}
-                            className="w-full px-3 py-2 text-xs font-medium border border-emerald-400 rounded-lg bg-emerald-50/40 text-slate-900"
-                          >
-                            {chapterSubPlan.map((p, idx) => (
-                              <option key={p.index} value={idx}>
-                                Pertemuan {p.index}: {p.label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <div className="px-3 py-2 text-xs text-slate-400 border border-dashed border-slate-200 rounded-lg bg-slate-50">
-                            Pilih Bab terlebih dahulu untuk menampilkan sub-materi bab tersebut.
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Exclusive sub-materials button strip for the chosen Bab */}
-                    {selectedChapter && chapterSubPlan.length > 0 && (
-                      <div className="pt-2 border-t border-slate-100 space-y-2">
-                        <p className="text-[11px] font-semibold text-slate-600 flex items-center gap-1.5">
-                          <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                          <span>
-                            Sub-Materi Khusus {selectedChapter.kdCode || selectedChapter.topicTitle} (klik untuk menerapkan ke Absensi &amp; Jurnal):
-                          </span>
-                        </p>
-                        <div className="grid sm:grid-cols-2 gap-2">
-                          {chapterSubPlan.map((plan, idx) => {
-                            const active = selectedSubIdx === idx;
-                            return (
-                              <button
-                                key={plan.index}
-                                type="button"
-                                onClick={() => applySubMaterial(selectedChapter, idx, plan)}
-                                className={`text-left px-3 py-2 rounded-lg border text-xs transition-colors ${
-                                  active
-                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold'
-                                    : 'bg-slate-50/70 border-slate-200 text-slate-700 hover:bg-slate-100'
-                                }`}
-                              >
-                                <span className="font-mono text-[11px] text-emerald-800 font-bold">
-                                  {plan.index}.{' '}
-                                </span>
-                                <span>{plan.label}</span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-                    {topic && (
-                      <div className="pt-2 border-t border-slate-100 text-xs text-slate-600 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <span>
-                          <strong className="text-slate-800">Materi terpilih:</strong> {topic}
-                        </span>
-                        {nextTopic && (
-                          <span className="text-slate-500">· Lanjutan: {nextTopic}</span>
-                        )}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Single optional daily note */}
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-800 mb-1">
-                      Catatan Pembelajaran Hari Itu (Opsional)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={300}
-                      value={sessionNotes}
-                      onChange={(e) => setSessionNotes(e.target.value)}
-                      placeholder="Mis. Pembelajaran di musala; 2 siswa masih perlu pendampingan tajwid."
-                      className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-lg bg-white"
-                    />
-                  </div>
-
-                  {savedNotice && (
-                    <div
-                      className={`p-3 rounded-lg border text-xs font-medium ${
-                        savedNotice.type === 'success'
-                          ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                          : 'bg-rose-50 border-rose-200 text-rose-900'
-                      }`}
-                    >
-                      {savedNotice.text}
-                    </div>
-                  )}
-                </div>
-
-                {/* Attendance Roll Call Table */}
-                {loadingEntries ? (
-                  <div className="p-8 text-center text-sm text-slate-500">
-                    Memuat daftar kehadiran...
-                  </div>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
-                          <th className="py-2.5 px-4 w-12 text-right">No</th>
-                          <th className="py-2.5 px-4">Nama Siswa</th>
-                          <th className="py-2.5 px-4">Status Kehadiran</th>
-                          <th className="py-2.5 px-4 w-44">Keterangan</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 text-sm">
-                        {classStudents.map((stu, idx) => {
-                          const currentStatus = statusMap[stu.id] || 'H';
-                          return (
-                            <tr key={stu.id} className="hover:bg-slate-50/60">
-                              <td className="py-2 px-4 text-right font-mono text-xs text-slate-500 tabular-nums">
-                                {idx + 1}
-                              </td>
-                              <td className="py-2 px-4 font-medium text-slate-900">{stu.name}</td>
-                              <td className="py-2 px-4">
-                                <div className="inline-flex items-center gap-1">
-                                  {(['H', 'S', 'I', 'A'] as AttendanceStatus[]).map((st) => {
-                                    const selected = currentStatus === st;
-                                    const activeStyles: Record<AttendanceStatus, string> = {
-                                      H: 'bg-emerald-700 text-white border-emerald-700',
-                                      S: 'bg-amber-600 text-white border-amber-600',
-                                      I: 'bg-sky-700 text-white border-sky-700',
-                                      A: 'bg-rose-700 text-white border-rose-700',
-                                    };
-                                    return (
-                                      <button
-                                        key={st}
-                                        type="button"
-                                        onClick={() =>
-                                          setStatusMap((prev) => ({ ...prev, [stu.id]: st }))
-                                        }
-                                        className={`px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
-                                          selected
-                                            ? activeStyles[st]
-                                            : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-100'
-                                        }`}
-                                      >
-                                        {ATTENDANCE_LABELS[st]}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </td>
-                              <td className="py-2 px-4">
-                                <input
-                                  type="text"
-                                  maxLength={200}
-                                  value={noteMap[stu.id] || ''}
-                                  onChange={(e) =>
-                                    setNoteMap((prev) => ({ ...prev, [stu.id]: e.target.value }))
-                                  }
-                                  placeholder="Catatan..."
-                                  className="w-full px-2.5 py-1 text-xs border border-slate-200 rounded-md"
-                                />
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                {/* Unified Action Footer */}
-                <div className="p-4 border-t border-slate-200 bg-white flex flex-wrap items-center justify-end gap-3">
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSaveUnified(false)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg disabled:opacity-50"
-                  >
-                    <Save className="w-3.5 h-3.5" />
-                    <span>Simpan Absensi Saja</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void handleSaveUnified(true)}
-                    className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors disabled:opacity-50"
-                  >
-                    <FileText className="w-4 h-4" />
-                    <span>
-                      {saving ? 'Menyimpan...' : 'Simpan Absensi & Jurnal Sekaligus'}
-                    </span>
-                  </button>
-                </div>
-              </section>
+              <SessionWorkspace
+                activeClass={activeClass}
+                activeSessionId={activeSessionId}
+                activeSubject={activeSubject}
+                applySubMaterial={applySubMaterial}
+                availableChapters={availableChapters}
+                chapterSubPlan={chapterSubPlan}
+                classStudents={classStudents}
+                counts={counts}
+                date={date}
+                handleMarkAllPresent={handleMarkAllPresent}
+                handleSaveUnified={handleSaveUnified}
+                handleSelectChapter={handleSelectChapter}
+                loadingEntries={loadingEntries}
+                meetingNumber={meetingNumber}
+                nextTopic={nextTopic}
+                noteMap={noteMap}
+                periodRange={periodRange}
+                savedNotice={savedNotice}
+                saving={saving}
+                selectedBook={selectedBook}
+                selectedChapter={selectedChapter}
+                selectedChapterId={selectedChapterId}
+                selectedSubIdx={selectedSubIdx}
+                sessionNotes={sessionNotes}
+                setDate={setDate}
+                setMeetingNumber={setMeetingNumber}
+                setNoteMap={setNoteMap}
+                setPeriodRange={setPeriodRange}
+                setSessionNotes={setSessionNotes}
+                setStatusMap={setStatusMap}
+                statusMap={statusMap}
+                subjectTheme={subjectTheme}
+                topic={topic}
+              />
             </div>
           )}
         </>
@@ -1340,572 +871,78 @@ export function AttendanceJournalView({
 
       {/* SUBVIEW 2: RIWAYAT JURNAL MENGAJAR */}
       {subView === 'riwayat' && (
-        <div className="space-y-4">
-          <div className="no-print bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={filterJournalSubject}
-                onChange={(e) => {
-                  setFilterJournalSubject(e.target.value);
-                  if (!subjectUsesPaiElements(e.target.value)) setFilterJournalElement('all');
-                }}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-700"
-              >
-                <option value="all">Semua Mapel</option>
-                {subjects.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
-
-              <select
-                value={filterJournalClassId}
-                onChange={(e) => setFilterJournalClassId(e.target.value)}
-                className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-700"
-              >
-                <option value="all">Semua Kelas</option>
-                {classes.map((c) => (
-                  <option key={c.id} value={c.id}>Kelas {c.name}</option>
-                ))}
-              </select>
-
-              {(filterJournalSubject === 'all' || subjectUsesPaiElements(filterJournalSubject)) && (
-                <select
-                  value={filterJournalElement}
-                  onChange={(e) => setFilterJournalElement(e.target.value)}
-                  className="px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-700"
-                >
-                  <option value="all">Semua Elemen PAI</option>
-                  {PAI_ELEMENTS.map((el) => (
-                    <option key={el} value={el}>{el}</option>
-                  ))}
-                </select>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleExportJournalCsv}
-                disabled={filteredJournals.length === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg disabled:opacity-50"
-              >
-                <Download className="w-3.5 h-3.5" />
-                <span>CSV</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                disabled={filteredJournals.length === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg disabled:opacity-50"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Cetak</span>
-              </button>
-              <button
-                type="button"
-                disabled={classes.length === 0}
-                onClick={openNewJournalModal}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-50"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tulis Jurnal Manual</span>
-              </button>
-            </div>
-          </div>
-
-          {filteredJournals.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
-              <BookOpen className="w-8 h-8 text-slate-300 mx-auto" />
-              <p className="text-sm font-semibold text-slate-800">Belum Ada Riwayat Jurnal Mengajar</p>
-              <p className="text-xs text-slate-500 max-w-md mx-auto">
-                Simpan pertemuan di tab Catat Pertemuan untuk otomatis mencatat Absensi &amp; Jurnal sekaligus, atau klik Tulis Jurnal Manual.
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {filteredJournals.map((item) => {
-                const itemSubject = item.subject || subjects[0];
-                const cardTheme = getSubjectTheme(itemSubject, subjects);
-                return (
-                  <article
-                    key={item.id}
-                    className={`bg-white border rounded-xl overflow-hidden ${cardTheme.borderTint}`}
-                  >
-                    <div
-                      className={`px-6 py-4 border-b flex flex-col sm:flex-row sm:items-start justify-between gap-3 ${cardTheme.surfaceTint} ${cardTheme.headerBorderTint}`}
-                    >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
-                          <span className="font-mono tabular-nums">
-                            {formatIndonesianDate(item.date)}
-                          </span>
-                          <span>·</span>
-                          <span className="font-semibold text-slate-900">Kelas {item.className}</span>
-                          <span>·</span>
-                          <span className={`font-semibold ${cardTheme.subTextAccent}`}>
-                            {itemSubject}
-                          </span>
-                          <span>·</span>
-                          <span>{item.periodRange}</span>
-                          {subjectUsesPaiElements(itemSubject) && item.elementPai !== 'Umum' && (
-                            <>
-                              <span>·</span>
-                              <span className="font-medium text-slate-700">{item.elementPai}</span>
-                            </>
-                          )}
-                          {item.attendanceSummary && (
-                            <>
-                              <span>·</span>
-                              <span className="font-mono tabular-nums">{item.attendanceSummary}</span>
-                            </>
-                          )}
-                        </div>
-                        <h3 className={`text-base font-semibold ${cardTheme.textAccent}`}>
-                          {item.topic}
-                        </h3>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0 no-print">
-                        <button
-                          type="button"
-                          onClick={() => openEditJournalModal(item)}
-                          aria-label="Ubah jurnal"
-                          className="p-2 text-slate-400 hover:text-slate-700 rounded-lg"
-                        >
-                          <Pencil className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          disabled={jDeletingId === item.id}
-                          onClick={() => void handleDeleteJournalRow(item.id)}
-                          aria-label="Hapus jurnal"
-                          className="p-2 text-slate-400 hover:text-rose-600 disabled:opacity-40 rounded-lg"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="p-6 space-y-4 text-sm">
-                      <div className="grid md:grid-cols-2 gap-5">
-                        <div>
-                          <h4 className="text-xs font-semibold text-slate-500 mb-1">
-                            Tujuan Pembelajaran
-                          </h4>
-                          <p className="text-slate-700 leading-relaxed whitespace-pre-line">
-                            {item.learningObjective}
-                          </p>
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-semibold text-slate-500 mb-1">
-                            Kegiatan Pembelajaran
-                          </h4>
-                          <p className="text-slate-700 leading-relaxed whitespace-pre-line">
-                            {item.activities}
-                          </p>
-                        </div>
-                      </div>
-
-                      {(item.reflection || item.followUp) && (
-                        <div className="grid md:grid-cols-2 gap-5 pt-3 border-t border-slate-100">
-                          {item.reflection && (
-                            <div>
-                              <h4 className="text-xs font-semibold text-slate-500 mb-1">
-                                Refleksi Guru
-                              </h4>
-                              <p className="text-slate-600 leading-relaxed">{item.reflection}</p>
-                            </div>
-                          )}
-                          {item.followUp && (
-                            <div>
-                              <h4 className="text-xs font-semibold text-slate-500 mb-1">
-                                Rencana Tindak Lanjut
-                              </h4>
-                              <p className="text-slate-600 leading-relaxed">{item.followUp}</p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <JournalHistoryView
+          classes={classes}
+          filterJournalClassId={filterJournalClassId}
+          filterJournalElement={filterJournalElement}
+          filterJournalSubject={filterJournalSubject}
+          filteredJournals={filteredJournals}
+          handleDeleteJournalRow={handleDeleteJournalRow}
+          handleExportJournalCsv={handleExportJournalCsv}
+          jDeletingId={jDeletingId}
+          openEditJournalModal={openEditJournalModal}
+          openNewJournalModal={openNewJournalModal}
+          setFilterJournalClassId={setFilterJournalClassId}
+          setFilterJournalElement={setFilterJournalElement}
+          setFilterJournalSubject={setFilterJournalSubject}
+          subjects={subjects}
+        />
       )}
 
       {/* SUBVIEW 3: REKAP KEHADIRAN SISWA */}
       {subView === 'rekap' && activeClass && (
-        <div className={`bg-white border rounded-xl overflow-hidden ${subjectTheme.borderTint}`}>
-          <div
-            className={`p-5 border-b flex flex-wrap items-center justify-between gap-4 ${subjectTheme.surfaceTint} ${subjectTheme.headerBorderTint}`}
-          >
-            <div>
-              <h3 className={`text-base font-semibold ${subjectTheme.textAccent}`}>
-                Rekap Kehadiran Kelas {activeClass.name} · {activeSubject}
-              </h3>
-              <p className="text-xs text-slate-600 mt-0.5 tabular-nums">
-                Berdasarkan {classSessions.length} pertemuan tercatat
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleExportRekapCsv}
-              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span>Unduh CSV Rekap</span>
-            </button>
-          </div>
-
-          {loadingRekap ? (
-            <div className="p-8 text-center text-sm text-slate-500">Memuat rekap absensi...</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-semibold text-slate-500">
-                    <th className="py-3 px-4 w-12 text-right">No</th>
-                    <th className="py-3 px-4">Nama Siswa</th>
-                    <th className="py-3 px-4 text-right tabular-nums">Hadir</th>
-                    <th className="py-3 px-4 text-right tabular-nums">Sakit</th>
-                    <th className="py-3 px-4 text-right tabular-nums">Izin</th>
-                    <th className="py-3 px-4 text-right tabular-nums">Alpa</th>
-                    <th className="py-3 px-4 text-right tabular-nums">Kehadiran</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-sm">
-                  {rekapRows.map((row) => (
-                    <tr key={row.student.id} className="hover:bg-slate-50/80">
-                      <td className="py-2.5 px-4 text-right font-mono text-xs text-slate-500 tabular-nums">
-                        {row.idx}
-                      </td>
-                      <td className="py-2.5 px-4 font-medium text-slate-900">{row.student.name}</td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-emerald-700">
-                        {row.h}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-amber-700">
-                        {row.s}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-sky-700">
-                        {row.i}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono tabular-nums text-rose-700">
-                        {row.a}
-                      </td>
-                      <td className="py-2.5 px-4 text-right font-mono font-semibold tabular-nums text-slate-900">
-                        {row.total > 0 ? `${row.pct}%` : '-'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+        <AttendanceRekapView
+          activeClass={activeClass}
+          activeSubject={activeSubject}
+          classSessions={classSessions}
+          handleExportRekapCsv={handleExportRekapCsv}
+          loadingRekap={loadingRekap}
+          rekapRows={rekapRows}
+          subjectTheme={subjectTheme}
+        />
       )}
 
       {/* Modal: Standalone Create / Edit Journal (with Bab -> Sub-Materi Cascading) */}
       {showJournalModal && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4 no-print">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="text-base font-bold text-slate-900">
-                {editingJournal ? 'Ubah Catatan Jurnal' : 'Tulis Jurnal Mengajar'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowJournalModal(false)}
-                className="text-xs font-medium text-slate-500 hover:text-slate-900"
-              >
-                Tutup
-              </button>
-            </div>
-
-            <form
-              onSubmit={(e) => void handleSaveJournalModal(e)}
-              className="flex-1 overflow-y-auto p-5 space-y-4"
-            >
-              <div className="grid sm:grid-cols-4 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Mata Pelajaran
-                  </label>
-                  <select
-                    value={jSubject}
-                    onChange={(e) => {
-                      const nextSubj = e.target.value;
-                      setJSubject(nextSubj);
-                      setJChapterId('');
-                      setJSubIdx(null);
-                      setJElementPai(
-                        subjectUsesPaiElements(nextSubj) ? "Al-Qur'an dan Hadis" : 'Umum'
-                      );
-                    }}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  >
-                    {subjects.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Kelas</label>
-                  <select
-                    value={jClassId}
-                    onChange={(e) => {
-                      setJClassId(e.target.value);
-                      setJChapterId('');
-                      setJSubIdx(null);
-                    }}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                  >
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>Kelas {c.name}</option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Tanggal</label>
-                  <input
-                    type="date"
-                    required
-                    value={jDate}
-                    onChange={(e) => setJDate(e.target.value)}
-                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              {/* Bab -> Sub-Materi Picker inside Journal Modal */}
-              <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
-                <div className="grid sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      1. Pilih Bab ({jSubject} · Kelas {jClassObj?.gradeLevel || ''})
-                    </label>
-                    <select
-                      value={jChapterId}
-                      onChange={(e) => {
-                        const chId = e.target.value;
-                        setJChapterId(chId);
-                        setJSubIdx(null);
-                        const ch = jAvailableChapters.find((c) => c.id === chId);
-                        if (ch) {
-                          if (subjectUsesPaiElements(jSubject)) {
-                            setJElementPai(ch.elementPai === 'Umum' ? "Al-Qur'an dan Hadis" : ch.elementPai);
-                          }
-                          const plans = buildChapterSubMaterialPlan(
-                            ch,
-                            ch.bookId ? textbookById.get(ch.bookId) || null : null
-                          );
-                          if (plans[0]) {
-                            setJSubIdx(0);
-                            setJTopic(plans[0].fullTopic);
-                            setJObjective(ch.competencyBasic.slice(0, 500));
-                            setJActivities(plans[0].activityHint);
-                            setJFollowUp(
-                              `Materi berikutnya: ${resolveNextSubMaterialTopic(jAvailableChapters, ch, 0)}`
-                            );
-                          }
-                        }
-                      }}
-                      className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                    >
-                      <option value="">-- Pilih Bab --</option>
-                      {jAvailableChapters.map((ch) => (
-                        <option key={ch.id} value={ch.id}>
-                          {ch.kdCode ? `${ch.kdCode}: ` : ''}
-                          {ch.topicTitle}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                      2. Pilih Sub-Materi Bab Terpilih
-                    </label>
-                    {jSelectedChapter ? (
-                      <select
-                        value={jSubIdx === null ? '' : String(jSubIdx)}
-                        onChange={(e) => {
-                          const idx = Number(e.target.value);
-                          const p = jChapterSubPlan[idx];
-                          if (p && jSelectedChapter) {
-                            setJSubIdx(idx);
-                            setJTopic(p.fullTopic);
-                            setJActivities(p.activityHint);
-                            setJFollowUp(
-                              `Materi berikutnya: ${resolveNextSubMaterialTopic(
-                                jAvailableChapters,
-                                jSelectedChapter,
-                                idx
-                              )}`
-                            );
-                          }
-                        }}
-                        className="w-full px-3 py-1.5 text-xs border border-emerald-400 rounded-lg bg-emerald-50/40"
-                      >
-                        {jChapterSubPlan.map((p, idx) => (
-                          <option key={p.index} value={idx}>
-                            Pertemuan {p.index}: {p.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <select
-                        defaultValue=""
-                        onChange={(e) => {
-                          const tpl = PAI_CURRICULUM_TEMPLATES[Number(e.target.value)];
-                          if (tpl) {
-                            setJElementPai(tpl.elementPai);
-                            setJTopic(tpl.topic);
-                            setJObjective(tpl.learningObjective);
-                            setJActivities(tpl.activities);
-                          }
-                        }}
-                        className="w-full px-3 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
-                      >
-                        <option value="" disabled>Atau pilih templat cepat...</option>
-                        {PAI_CURRICULUM_TEMPLATES.map((tpl, idx) => (
-                          <option key={tpl.topic} value={idx}>
-                            Kls {tpl.gradeLevel}: {tpl.topic.slice(0, 36)}
-                          </option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Jam Pelajaran</label>
-                  <input
-                    type="text"
-                    required
-                    maxLength={30}
-                    value={jPeriodRange}
-                    onChange={(e) => setJPeriodRange(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                {subjectUsesPaiElements(jSubject) && (
-                  <div>
-                    <label className="block text-xs font-medium text-slate-700 mb-1">Elemen PAI</label>
-                    <select
-                      value={jElementPai === 'Umum' ? "Al-Qur'an dan Hadis" : jElementPai}
-                      onChange={(e) => setJElementPai(e.target.value as ElementPai)}
-                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white"
-                    >
-                      {PAI_ELEMENTS.map((el) => (
-                        <option key={el} value={el}>{el}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Ringkasan Hadir
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={120}
-                    value={jAttendanceSummary}
-                    onChange={(e) => setJAttendanceSummary(e.target.value)}
-                    placeholder="H: 30 · S: 1 · I: 0 · A: 0"
-                    className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
-                  Topik / Materi Pokok *
-                </label>
-                <input
-                  type="text"
-                  required
-                  maxLength={160}
-                  value={jTopic}
-                  onChange={(e) => setJTopic(e.target.value)}
-                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                />
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Tujuan Pembelajaran *
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    maxLength={500}
-                    value={jObjective}
-                    onChange={(e) => setJObjective(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">
-                    Kegiatan Pembelajaran *
-                  </label>
-                  <textarea
-                    rows={3}
-                    required
-                    maxLength={1000}
-                    value={jActivities}
-                    onChange={(e) => setJActivities(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Refleksi</label>
-                  <textarea
-                    rows={2}
-                    maxLength={600}
-                    value={jReflection}
-                    onChange={(e) => setJReflection(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-medium text-slate-700 mb-1">Tindak Lanjut</label>
-                  <textarea
-                    rows={2}
-                    maxLength={400}
-                    value={jFollowUp}
-                    onChange={(e) => setJFollowUp(e.target.value)}
-                    className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg"
-                  />
-                </div>
-              </div>
-
-              <div className="flex justify-end gap-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => setShowJournalModal(false)}
-                  className="px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-900"
-                >
-                  Batal
-                </button>
-                <button
-                  type="submit"
-                  disabled={jSaving}
-                  className="px-4 py-2 text-xs font-semibold text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg disabled:opacity-50"
-                >
-                  {jSaving ? 'Menyimpan...' : 'Simpan Jurnal'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <JournalFormModal
+          classes={classes}
+          editingJournal={editingJournal}
+          handleSaveJournalModal={handleSaveJournalModal}
+          jActivities={jActivities}
+          jAttendanceSummary={jAttendanceSummary}
+          jAvailableChapters={jAvailableChapters}
+          jChapterId={jChapterId}
+          jChapterSubPlan={jChapterSubPlan}
+          jClassId={jClassId}
+          jClassObj={jClassObj}
+          jDate={jDate}
+          jElementPai={jElementPai}
+          jFollowUp={jFollowUp}
+          jObjective={jObjective}
+          jPeriodRange={jPeriodRange}
+          jReflection={jReflection}
+          jSaving={jSaving}
+          jSelectedChapter={jSelectedChapter}
+          jSubIdx={jSubIdx}
+          jSubject={jSubject}
+          jTopic={jTopic}
+          setJActivities={setJActivities}
+          setJAttendanceSummary={setJAttendanceSummary}
+          setJChapterId={setJChapterId}
+          setJClassId={setJClassId}
+          setJDate={setJDate}
+          setJElementPai={setJElementPai}
+          setJFollowUp={setJFollowUp}
+          setJObjective={setJObjective}
+          setJPeriodRange={setJPeriodRange}
+          setJReflection={setJReflection}
+          setJSubIdx={setJSubIdx}
+          setJSubject={setJSubject}
+          setJTopic={setJTopic}
+          setShowJournalModal={setShowJournalModal}
+          subjects={subjects}
+          textbookById={textbookById}
+        />
       )}
     </div>
   );
