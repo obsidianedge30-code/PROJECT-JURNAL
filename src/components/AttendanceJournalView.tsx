@@ -408,10 +408,10 @@ export function AttendanceJournalView({
     return { H, S, I, A };
   }, [classStudents, statusMap]);
 
-  const handleMarkAllPresent = () => {
+  const handleMarkAllStatus = (status: AttendanceStatus) => {
     const next: Record<string, AttendanceStatus> = {};
     classStudents.forEach((s) => {
-      next[s.id] = 'H';
+      next[s.id] = status;
     });
     setStatusMap(next);
   };
@@ -896,7 +896,7 @@ export function AttendanceJournalView({
                 classStudents={classStudents}
                 counts={counts}
                 date={date}
-                handleMarkAllPresent={handleMarkAllPresent}
+                onMarkAllStatus={handleMarkAllStatus}
                 copyingPrevious={copyingPrevious}
                 onCopyPreviousAttendance={handleCopyPreviousAttendance}
                 previousSessionLabel={

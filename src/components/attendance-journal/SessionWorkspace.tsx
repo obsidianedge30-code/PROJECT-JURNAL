@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { BookOpen, Check, Copy, FileText, Loader2, Printer, Save, Sparkles } from 'lucide-react';
+import { BookOpen, Copy, FileText, Loader2, Printer, Save, Sparkles } from 'lucide-react';
 import type { ChapterSubMaterialItem } from '../../lib/curriculumHelpers';
 import type { SubjectTheme } from '../../lib/subjectTheme';
 import { ATTENDANCE_LABELS } from '../../types/pai';
@@ -10,6 +10,13 @@ import type {
   Student,
   Textbook,
 } from '../../types/pai';
+
+const STATUS_TEXT_COLOR: Record<AttendanceStatus, string> = {
+  H: 'text-emerald-700',
+  S: 'text-amber-700',
+  I: 'text-sky-700',
+  A: 'text-rose-700',
+};
 
 interface SessWorkspaceProps {
   activeClass: ClassRoom;
@@ -22,8 +29,8 @@ interface SessWorkspaceProps {
   counts: { H: number; S: number; I: number; A: number };
   copyingPrevious: boolean;
   date: string;
-  handleMarkAllPresent: () => void;
   onCopyPreviousAttendance: () => void;
+  onMarkAllStatus: (status: AttendanceStatus) => void;
   handleSaveUnified: (alsoSaveJournal: boolean) => void;
   handleSelectChapter: (chapterId: string) => void;
   loadingEntries: boolean;
@@ -61,8 +68,8 @@ export function SessionWorkspace({
   counts,
   copyingPrevious,
   date,
-  handleMarkAllPresent,
   onCopyPreviousAttendance,
+  onMarkAllStatus,
   handleSaveUnified,
   handleSelectChapter,
   loadingEntries,
@@ -131,14 +138,20 @@ export function SessionWorkspace({
                 <span>{copyingPrevious ? 'Menyalin…' : 'Salin dari Sebelumnya'}</span>
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleMarkAllPresent}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
-            >
-              <Check className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Tandai Hadir Semua</span>
-            </button>
+            <div className="flex items-center gap-1" role="group" aria-label="Tandai semua siswa">
+              <span className="mr-1 text-xs text-slate-500">Tandai semua:</span>
+              {(['H', 'S', 'I', 'A'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  title={`Tandai semua ${ATTENDANCE_LABELS[st]}`}
+                  onClick={() => onMarkAllStatus(st)}
+                  className={`px-2.5 py-1.5 text-xs font-semibold bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors ${STATUS_TEXT_COLOR[st]}`}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
