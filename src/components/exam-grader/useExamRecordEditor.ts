@@ -1,12 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { downloadCsv } from '../../lib/csvExport';
-import {
-  createAssessment,
-  deleteExamGrading,
-  saveExamGrading,
-  saveStudentGradesBatch,
-} from '../../lib/firestoreService';
+import { createAssessment, saveExamGrading, saveStudentGradesBatch } from '../../lib/firestoreService';
 import { getTodayIsoDate } from '../../lib/validation';
 import { extractMcqLetterClient, parseClientAnswerKeyText } from './examFilePrep';
 import type {
@@ -30,7 +24,7 @@ export interface LiveStats {
   passedKkm: boolean;
 }
 
-interface UseExamRecordActionsParams {
+export interface UseExamRecordActionsParams {
   uid: string;
   subjects: string[];
   activeSubject: string;
@@ -81,7 +75,8 @@ interface UseExamRecordActionsParams {
   setSheetPageCount: Dispatch<SetStateAction<number>>;
 }
 
-export function useExamRecordActions({
+
+export function useExamRecordEditor({
   uid,
   subjects,
   activeSubject,
@@ -103,7 +98,6 @@ export function useExamRecordActions({
   activeKeyItems,
   onRefreshAll,
   onSelectSubject,
-  examGradings,
   setQuestions,
   setManualTotalQuestions,
   setManualCorrectCount,
@@ -132,12 +126,6 @@ export function useExamRecordActions({
   setSheetPageCount,
 }: UseExamRecordActionsParams) {
 const [saving, setSaving] = useState(false);
-
-const [deletingId, setDeletingId] = useState<string | null>(null);
-
-const [historySearch, setHistorySearch] = useState('');
-
-const [historyClassFilter, setHistoryClassFilter] = useState('ALL');
 
 const handleQuestionStatusChange = (index: number, nextStatus: ExamQuestionStatus) => {
   setQuestions((prev) =>
@@ -326,6 +314,7 @@ const handleLoadHistoryRecord = (rec: ExamGradingRecord) => {
 };
 
 // Lembar Baru mempertahankan Kunci Jawaban Master & aturan nilai agar tinggal foto lembar siswa berikutnya
+
 const handleResetForm = () => {
   setEditingRecordId(null);
   setStudentId('');
@@ -351,84 +340,13 @@ const handleResetForm = () => {
   );
 };
 
-const handleDeleteHistory = async (id: string) => {
-  if (deletingId) return;
-  setDeletingId(id);
-  try {
-    await deleteExamGrading(id);
-    if (editingRecordId === id) {
-      handleResetForm();
-    }
-    await onRefreshAll();
-  } finally {
-    setDeletingId(null);
-  }
-};
-
-const filteredHistory = useMemo(() => {
-  const q = historySearch.trim().toLowerCase();
-  return examGradings.filter((item) => {
-    if (historyClassFilter !== 'ALL' && (item.classId || '') !== historyClassFilter) return false;
-    if (
-      q &&
-      !item.studentName.toLowerCase().includes(q) &&
-      !item.examTitle.toLowerCase().includes(q)
-    ) {
-      return false;
-    }
-    return true;
-  });
-}, [examGradings, historySearch, historyClassFilter]);
-
-const handleExportHistoryCsv = () => {
-  const headers = [
-    'No',
-    'Tanggal',
-    'Judul Ulangan',
-    'Mata Pelajaran',
-    'Kelas',
-    'Nama Siswa',
-    'Benar',
-    'Salah',
-    'Kosong',
-    'Total Soal',
-    'Nilai',
-    'KKM',
-    'Ketuntasan',
-  ];
-  const rows = filteredHistory.map((r, idx) => [
-    idx + 1,
-    r.date,
-    r.examTitle,
-    r.subject,
-    r.className || '-',
-    r.studentName,
-    r.correctCount,
-    r.wrongCount,
-    r.blankCount,
-    r.totalQuestions,
-    r.score,
-    r.kkm,
-    r.passedKkm ? 'Tuntas' : 'Remedial',
-  ]);
-  downloadCsv('Rekap_Periksa_Ulangan.csv', headers, rows);
-};
-
 return {
-  deletingId,
-  filteredHistory,
   handleAddBlankQuestionRow,
-  handleDeleteHistory,
-  handleExportHistoryCsv,
   handleLoadHistoryRecord,
   handleQuestionStatusChange,
   handleQuestionStudentAnswerChange,
   handleResetForm,
   handleSaveRecord,
-  historyClassFilter,
-  historySearch,
   saving,
-  setHistoryClassFilter,
-  setHistorySearch,
 };
 }

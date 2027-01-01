@@ -4,7 +4,8 @@ import { computeExamScore } from './exam-grader/examFilePrep';
 import { ExamGraderHistory } from './exam-grader/ExamGraderHistory';
 import { ExamGraderHeader } from './exam-grader/ExamGraderHeader';
 import { useAnswerKeyManager } from './exam-grader/useAnswerKeyManager';
-import { useExamRecordActions } from './exam-grader/useExamRecordActions';
+import { useExamHistoryActions } from './exam-grader/useExamHistoryActions';
+import { useExamRecordEditor } from './exam-grader/useExamRecordEditor';
 import { useExamScan } from './exam-grader/useExamScan';
 import { useExamSheet } from './exam-grader/useExamSheet';
 import { ExamGraderLeftPanel } from './exam-grader/ExamGraderLeftPanel';
@@ -218,23 +219,7 @@ export function ExamGraderView({
     students,
   });
 
-  const {
-    deletingId,
-    filteredHistory,
-    handleAddBlankQuestionRow,
-    handleDeleteHistory,
-    handleExportHistoryCsv,
-    handleLoadHistoryRecord,
-    handleQuestionStatusChange,
-    handleQuestionStudentAnswerChange,
-    handleResetForm,
-    handleSaveRecord,
-    historyClassFilter,
-    historySearch,
-    saving,
-    setHistoryClassFilter,
-    setHistorySearch,
-  } = useExamRecordActions({
+  const recordEditor = useExamRecordEditor({
     activeClass,
     activeKeyItems,
     activeSubject,
@@ -284,6 +269,76 @@ export function ExamGraderView({
     subjects,
     uid,
   });
+  const recordHistory = useExamHistoryActions({
+    handleResetForm: recordEditor.handleResetForm,
+    activeClass,
+    activeKeyItems,
+    activeSubject,
+    answerKey,
+    assessments,
+    date,
+    editingRecordId,
+    examGradings,
+    examTitle,
+    liveStats,
+    onRefreshAll,
+    onSelectSubject,
+    parsedKkm,
+    parsedPoints,
+    questions,
+    savedAssessmentId,
+    scoringMode,
+    summaryNote,
+    setActiveKeyItems,
+    setAnswerKey,
+    setClassId,
+    setDate,
+    setEditingRecordId,
+    setErrorMsg,
+    setExamTitle,
+    setKkmInput,
+    setManualBlankCount,
+    setManualCorrectCount,
+    setManualTotalQuestions,
+    setNoticeMsg,
+    setPhotoPreviewUrl,
+    setPointsInput,
+    setQuestions,
+    setSavedAssessmentId,
+    setScoringMode,
+    setSheetBase64,
+    setSheetFileName,
+    setSheetFileSize,
+    setSheetPageCount,
+    setSheetPageImages,
+    setSheetTextFallback,
+    setStudentId,
+    setStudentName,
+    setSummaryNote,
+    studentId,
+    studentName,
+    subjects,
+    uid,
+  });
+
+  const {
+    deletingId,
+    filteredHistory,
+    handleAddBlankQuestionRow,
+    handleDeleteHistory,
+    handleExportHistoryCsv,
+    handleLoadHistoryRecord,
+    handleQuestionStatusChange,
+    handleQuestionStudentAnswerChange,
+    handleResetForm,
+    handleSaveRecord,
+    historyClassFilter,
+    historySearch,
+    saving,
+    setHistoryClassFilter,
+    setHistorySearch,
+  } = { ...recordEditor, ...recordHistory };
+
 
   return (
     <div className="space-y-6">
