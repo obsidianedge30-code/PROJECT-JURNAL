@@ -1,15 +1,5 @@
-import { useMemo, useState } from 'react';
-import { downloadCsv } from '../lib/csvExport';
-import { compareCurriculumOrder } from '../lib/curriculumHelpers';
-import { auth } from '../lib/firebase';
-import {
-  deleteCurriculumItem,
-  saveCurriculumItem,
-  saveCurriculumItemsBulk,
-  saveLkpd,
-} from '../lib/firestoreService';
+import { useState } from 'react';
 import { getSubjectTheme } from '../lib/subjectTheme';
-import { buildStarterBank } from './curriculum-bank/starterBank';
 import { CurriculumCardsView } from './curriculum-bank/CurriculumCardsView';
 import { CurriculumEmptyState } from './curriculum-bank/CurriculumEmptyState';
 import { CurriculumFeedbackBanner } from './curriculum-bank/CurriculumFeedbackBanner';
@@ -32,6 +22,11 @@ interface CurriculumBankViewProps {
 }
 
 
+import { useCurriculumFilters } from './curriculum-bank/useCurriculumFilters';
+import { useCurriculumFormActions } from './curriculum-bank/useCurriculumFormActions';
+import { useCurriculumItemActions } from './curriculum-bank/useCurriculumItemActions';
+import { useCurriculumLkpdLink } from './curriculum-bank/useCurriculumLkpdLink';
+
 export function CurriculumBankView({
   uid,
   profile,
@@ -42,11 +37,7 @@ export function CurriculumBankView({
   onUseInJournal,
   onOpenLkpd,
 }: CurriculumBankViewProps) {
-  const [filterSubject, setFilterSubject] = useState<string>('all');
-  const [filterGrade, setFilterGrade] = useState<'all' | '7' | '8' | '9'>('all');
-  const [filterSemester, setFilterSemester] = useState<'all' | 'Ganjil' | 'Genap'>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState<'cards' | 'table'>('cards');
+  const filters = useCurriculumFilters({ curriculumItems, subjects });
 
   // Form state
   const [showForm, setShowForm] = useState(false);
@@ -68,239 +59,25 @@ export function CurriculumBankView({
   const [generatingLkpdId, setGeneratingLkpdId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const filteredItems = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return curriculumItems
-      .filter((item) => {
-        const itemSubj = item.subject || subjects[0];
-        if (filterSubject !== 'all' && itemSubj !== filterSubject) return false;
-        if (filterGrade !== 'all' && item.gradeLevel !== filterGrade) return false;
-        if (filterSemester !== 'all' && item.semester !== filterSemester) return false;
-        if (q) {
-          const hay = `${item.kdCode || ''} ${item.topicTitle} ${item.competencyBasic} ${item.indicators} ${item.subMaterials || ''} ${item.elementPai}`.toLowerCase();
-          if (!hay.includes(q)) return false;
-        }
-        return true;
-      })
-      .sort(compareCurriculumOrder);
-  }, [curriculumItems, filterSubject, filterGrade, filterSemester, searchQuery, subjects]);
 
-  const totalJp = useMemo(() => {
-    return filteredItems.reduce((sum, item) => sum + (item.allocationJp || 0), 0);
-  }, [filteredItems]);
+  const formActions = useCurriculumFormActions({
+    uid, subjects, profile,
+    filterSubject: filters.filterSubject, filterGrade: filters.filterGrade, filterSemester: filters.filterSemester,
+    onRefreshAll, subject, gradeLevel, semester, elementPai, kdCode, allocationJp, topicTitle, competencyBasic, indicators, subMaterials, editing,
+    setShowForm, setEditing, setSubject, setGradeLevel, setSemester, setElementPai, setKdCode, setAllocationJp, setTopicTitle, setCompetencyBasic, setIndicators, setSubMaterials, setSaving, setFeedback,
+  });
 
-  const openNewForm = () => {
-    const initialSubj = filterSubject !== 'all' ? filterSubject : subjects[0] || '';
-    setEditing(null);
-    setSubject(initialSubj);
-    setGradeLevel(filterGrade !== 'all' ? filterGrade : '7');
-    setSemester(filterSemester !== 'all' ? filterSemester : profile?.semester || 'Ganjil');
-    setElementPai(subjectUsesPaiElements(initialSubj) ? "Al-Qur'an dan Hadis" : 'Umum');
-    setKdCode('');
-    setAllocationJp('6');
-    setTopicTitle('');
-    setCompetencyBasic('');
-    setIndicators('');
-    setSubMaterials('');
-    setShowForm(true);
-  };
+  const itemActions = useCurriculumItemActions({ uid, subjects, onRefreshAll, deletingId, setSeeding, setDeletingId, setFeedback });
 
-  const openEditForm = (item: CurriculumItem) => {
-    setEditing(item);
-    setSubject(item.subject || subjects[0] || '');
-    setGradeLevel(item.gradeLevel);
-    setSemester(item.semester);
-    setElementPai(item.elementPai);
-    setKdCode(item.kdCode || '');
-    setAllocationJp(String(item.allocationJp || 6));
-    setTopicTitle(item.topicTitle);
-    setCompetencyBasic(item.competencyBasic);
-    setIndicators(item.indicators);
-    setSubMaterials(item.subMaterials || '');
-    setShowForm(true);
-  };
+  const lkpdLink = useCurriculumLkpdLink({ uid, subjects, lkpds, filteredItems: filters.filteredItems, onRefreshAll, onOpenLkpd, generatingLkpdId, setGeneratingLkpdId, setFeedback });
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!topicTitle.trim() || !competencyBasic.trim() || !indicators.trim()) return;
-    const usesElements = subjectUsesPaiElements(subject || subjects[0]);
-    setSaving(true);
-    setFeedback(null);
-    try {
-      await saveCurriculumItem(
-        uid,
-        {
-          subject: subject || subjects[0],
-          gradeLevel,
-          semester,
-          elementPai: usesElements
-            ? elementPai === 'Umum'
-              ? "Al-Qur'an dan Hadis"
-              : elementPai
-            : 'Umum',
-          kdCode: kdCode.trim(),
-          topicTitle: topicTitle.trim(),
-          competencyBasic: competencyBasic.trim(),
-          indicators: indicators.trim(),
-          subMaterials: subMaterials.trim(),
-          allocationJp: Math.max(1, Math.min(60, Number(allocationJp) || 6)),
-        },
-        editing?.id
-      );
-      await onRefreshAll();
-      setShowForm(false);
-      setFeedback(
-        editing
-          ? 'Data Materi, KD, dan IPK berhasil diperbarui.'
-          : 'Data Materi, KD, dan IPK baru berhasil ditambahkan.'
-      );
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const handleSeedExamples = async () => {
-    setSeeding(true);
-    setFeedback(null);
-    try {
-      const starter = buildStarterBank(subjects);
-      await saveCurriculumItemsBulk(uid, starter);
-      await onRefreshAll();
-      setFeedback(`${starter.length} contoh perangkat Materi, KD & IPK berhasil dimuat.`);
-    } finally {
-      setSeeding(false);
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (deletingId) return;
-    setDeletingId(id);
-    try {
-      await deleteCurriculumItem(id);
-      await onRefreshAll();
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const findLinkedLkpd = (item: CurriculumItem): LkpdWorksheet | undefined => {
-    return (
-      lkpds.find((l) => l.curriculumItemId === item.id) ||
-      lkpds.find(
-        (l) =>
-          l.topicTitle === item.topicTitle &&
-          l.gradeLevel === item.gradeLevel &&
-          l.subject === (item.subject || subjects[0])
-      )
-    );
-  };
-
-  const handleOpenOrGenerateLkpd = async (item: CurriculumItem) => {
-    const existing = findLinkedLkpd(item);
-    if (existing) {
-      onOpenLkpd({ lkpdId: existing.id, bookId: existing.bookId || undefined });
-      return;
-    }
-    if (generatingLkpdId) return;
-    setGeneratingLkpdId(item.id);
-    setFeedback(null);
-    try {
-      const token = await auth.currentUser?.getIdToken();
-      if (!token) {
-        setFeedback('Sesi login tidak aktif. Silakan masuk ulang.');
-        return;
-      }
-      const res = await fetch('/api/lkpd/generate', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          subject: item.subject || subjects[0],
-          gradeLevel: item.gradeLevel,
-          semester: item.semester,
-          elementPai: item.elementPai,
-          kdCode: item.kdCode,
-          topicTitle: item.topicTitle,
-          competencyBasic: item.competencyBasic,
-          indicators: item.indicators,
-          subMaterials: item.subMaterials,
-          allocationJp: item.allocationJp,
-          pageRange: item.pageRange,
-          bookId: item.bookId,
-        }),
-      });
-      const data = (await res.json()) as {
-        lkpd?: {
-          lkpdTitle: string;
-          learningObjectives: string;
-          toolsAndMaterials: string;
-          workSteps: string;
-          activitiesAndQuestions: string;
-          assessmentRubric: string;
-          estimatedMinutes: number;
-        };
-        error?: string;
-      };
-      if (!res.ok || !data.lkpd) {
-        setFeedback(data.error || 'Gagal menyusun LKPD.');
-        return;
-      }
-      const newId = await saveLkpd(uid, {
-        subject: item.subject || subjects[0],
-        gradeLevel: item.gradeLevel,
-        semester: item.semester,
-        elementPai: item.elementPai,
-        kdCode: item.kdCode || '',
-        topicTitle: item.topicTitle,
-        lkpdTitle: data.lkpd.lkpdTitle,
-        competencyBasic: item.competencyBasic,
-        indicators: item.indicators,
-        learningObjectives: data.lkpd.learningObjectives,
-        toolsAndMaterials: data.lkpd.toolsAndMaterials,
-        workSteps: data.lkpd.workSteps,
-        activitiesAndQuestions: data.lkpd.activitiesAndQuestions,
-        assessmentRubric: data.lkpd.assessmentRubric,
-        estimatedMinutes: data.lkpd.estimatedMinutes,
-        bookId: item.bookId || '',
-        curriculumItemId: item.id,
-        pageRange: item.pageRange || '',
-      });
-      await onRefreshAll();
-      onOpenLkpd({ lkpdId: newId, bookId: item.bookId || undefined });
-    } finally {
-      setGeneratingLkpdId(null);
-    }
-  };
-
-  const handleExportCsv = () => {
-    const headers = [
-      'Mata Pelajaran',
-      'Kelas',
-      'Semester',
-      'Elemen',
-      'Kode KD/CP',
-      'Alokasi (JP)',
-      'Materi Pokok',
-      'Sub-Materi',
-      'Kompetensi Dasar (KD)',
-      'Indikator Pencapaian Kompetensi (IPK)',
-    ];
-    const rows = filteredItems.map((item) => [
-      item.subject,
-      `Kelas ${item.gradeLevel}`,
-      item.semester,
-      subjectUsesPaiElements(item.subject) && item.elementPai !== 'Umum' ? item.elementPai : '-',
-      item.kdCode || '',
-      item.allocationJp,
-      item.topicTitle,
-      item.subMaterials || '',
-      item.competencyBasic,
-      item.indicators,
-    ]);
-    downloadCsv('Bank_Materi_KD_IPK.csv', headers, rows);
-  };
+  const {
+    filterSubject, setFilterSubject, filterGrade, setFilterGrade, filterSemester, setFilterSemester,
+    searchQuery, setSearchQuery, viewMode, setViewMode, filteredItems, totalJp,
+  } = filters;
+  const { openNewForm, openEditForm, handleSave } = formActions;
+  const { handleSeedExamples, handleDelete } = itemActions;
+  const { findLinkedLkpd, handleOpenOrGenerateLkpd, handleExportCsv } = lkpdLink;
 
   const formTheme = getSubjectTheme(subject, subjects);
   const formUsesElements = subjectUsesPaiElements(subject);
