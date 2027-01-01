@@ -1,4 +1,3 @@
-import { useRef, useState } from 'react';
 import { KaldikCalendarViews } from './kaldik/KaldikCalendarViews';
 import { KaldikEventForm } from './kaldik/KaldikEventForm';
 import { KaldikHeader } from './kaldik/KaldikHeader';
@@ -6,9 +5,6 @@ import { KaldikPreviewEditor } from './kaldik/KaldikPreviewEditor';
 import { KaldikSelectedDay } from './kaldik/KaldikSelectedDay';
 import { KaldikSummaryBar } from './kaldik/KaldikSummaryBar';
 import { KaldikUploadPanel } from './kaldik/KaldikUploadPanel';
-import { useKaldikEventActions } from './kaldik/useKaldikEventActions';
-import { useKaldikEventForm } from './kaldik/useKaldikEventForm';
-import { useKaldikImport } from './kaldik/useKaldikImport';
 import { type KaldikEvent, type TeacherProfile } from '../types/pai';
 
 interface KaldikViewProps {
@@ -19,7 +15,7 @@ interface KaldikViewProps {
 }
 
 
-import { useKaldikDerived } from './kaldik/useKaldikDerived';
+import { useKaldikWorkspace } from './kaldik/useKaldikWorkspace';
 
 export function KaldikView({
   uid,
@@ -27,33 +23,31 @@ export function KaldikView({
   kaldikEvents,
   onRefreshAll,
 }: KaldikViewProps) {
-  const defaultYear = profile?.academicYear || '2026/2027';
-
-
-  const [selectedYear, setSelectedYear] = useState<string>(defaultYear);
-  const [viewMode, setViewMode] = useState<'kalendar' | 'daftar'>('kalendar');
-  const [semesterFilter, setSemesterFilter] = useState<'all' | 'Ganjil' | 'Genap'>('all');
-  const [categoryFilter, setCategoryFilter] = useState<string>('all');
-  const [workWeekMode, setWorkWeekMode] = useState<5 | 6>(5);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedDate, setSelectedDate] = useState<string>('');
-
-  // Upload & Parse State
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
-
-  // Manual Form State
-
-  // Delete locks & confirm
-
+  const ws = useKaldikWorkspace({ uid, profile, kaldikEvents, onRefreshAll });
   const {
-    availableYears, yearEvents, filteredEvents, eventsByDate, academicMonths,
-    monthStatsMap, totalStats, selectedDateEvents,
-  } = useKaldikDerived({
-    kaldikEvents, defaultYear, selectedYear, semesterFilter, categoryFilter,
-    searchQuery, selectedDate, workWeekMode,
-  });
-
-  const {
+    availableYears,
+    yearEvents,
+    filteredEvents,
+    eventsByDate,
+    academicMonths,
+    monthStatsMap,
+    totalStats,
+    selectedDateEvents,
+    selectedYear,
+    setSelectedYear,
+    viewMode,
+    setViewMode,
+    semesterFilter,
+    setSemesterFilter,
+    categoryFilter,
+    setCategoryFilter,
+    workWeekMode,
+    setWorkWeekMode,
+    searchQuery,
+    setSearchQuery,
+    selectedDate,
+    setSelectedDate,
+    fileInputRef,
     dragActive,
     feedback,
     handleFileSelected,
@@ -68,9 +62,6 @@ export function KaldikView({
     setFeedback,
     setPreview,
     setReplaceExistingOnSave,
-  } = useKaldikImport({ fileInputRef, onRefreshAll, selectedYear, setSelectedYear, uid });
-
-  const {
     editing,
     formAcademicYear,
     formCategory,
@@ -92,9 +83,6 @@ export function KaldikView({
     setFormTitle,
     setShowForm,
     showForm,
-  } = useKaldikEventForm({ defaultYear, onRefreshAll, selectedYear, setFeedback, uid });
-
-  const {
     clearingYear,
     confirmClearYear,
     deletingId,
@@ -102,7 +90,7 @@ export function KaldikView({
     handleDeleteSingle,
     handleExportCsv,
     setConfirmClearYear,
-  } = useKaldikEventActions({ filteredEvents, onRefreshAll, selectedYear, setFeedback, uid });
+  } = ws;
 
   return (
     <div className="space-y-6">
