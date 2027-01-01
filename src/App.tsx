@@ -1,41 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
-import {
-  BarChart3,
-  BookMarked,
-  BookOpen,
-  CalendarDays,
-  CalendarRange,
-  ClipboardCheck,
-  ClipboardList,
-  Compass,
-  FileCheck2,
-  GraduationCap,
-  Layers,
-  Library,
-  LogOut,
-  Menu,
-  Users,
-  X,
-} from 'lucide-react';
-import { auth } from './lib/firebase';
-import {
-  fetchAssessments,
-  fetchAttendanceSessions,
-  fetchClasses,
-  fetchCurriculumItems,
-  fetchExamAnswerKeys,
-  fetchExamGradings,
-  fetchJournals,
-  fetchKaldikEvents,
-  fetchLkpds,
-  fetchModulAjars,
-  fetchSchedules,
-  fetchStudents,
-  fetchTeacherProfile,
-  fetchTextbooks,
-} from './lib/firestoreService';
+import { lazy, Suspense } from 'react';
 import { LoginView } from './components/LoginView';
+import { AppSidebar, NAV_ITEMS } from './components/app-shell/AppSidebar';
+import { AppTopBar } from './components/app-shell/AppTopBar';
+import { useWorkspaceData } from './components/app-shell/useWorkspaceData';
+import { useWorkspaceNavigation } from './components/app-shell/useWorkspaceNavigation';
 import { OverviewGuideView } from './components/OverviewGuideView';
 import { ClassesStudentsView } from './components/ClassesStudentsView';
 import { ScheduleView } from './components/ScheduleView';
@@ -67,217 +35,69 @@ const LkpdView = lazy(() =>
 const KaldikView = lazy(() =>
   import('./components/KaldikView').then((m) => ({ default: m.KaldikView })),
 );
-import {
-  DEFAULT_SUBJECTS,
-  type Assessment,
-  type AttendanceSession,
-  type ClassRoom,
-  type CurriculumItem,
-  type ExamAnswerKey,
-  type ExamGradingRecord,
-  type KaldikEvent,
-  type LkpdWorksheet,
-  type ModulAjar,
-  type Student,
-  type TeacherProfile,
-  type TeachingJournal,
-  type TeachingSchedule,
-  type Textbook,
-  type WorkspaceTab,
-} from './types/pai';
+import { DEFAULT_SUBJECTS } from './types/pai';
 
-interface NavItem {
-  id: WorkspaceTab;
-  label: string;
-  icon: typeof Compass;
-}
-
-const NAV_ITEMS: NavItem[] = [
-  { id: 'beranda', label: 'Panduan & Beranda', icon: Compass },
-  { id: 'analisis', label: 'Analisis & Rangkuman', icon: BarChart3 },
-  { id: 'kelas', label: 'Kelas & Siswa', icon: Users },
-  { id: 'jadwal', label: 'Jadwal Mengajar', icon: CalendarDays },
-  { id: 'jurnal', label: 'Absensi & Jurnal', icon: ClipboardCheck },
-  { id: 'nilai', label: 'Daftar Nilai', icon: GraduationCap },
-  { id: 'ulangan', label: 'Periksa Ulangan', icon: FileCheck2 },
-  { id: 'materi', label: 'Materi, KD & IPK', icon: BookMarked },
-  { id: 'buku', label: 'Buku & Bahan Ajar', icon: Library },
-  { id: 'modul', label: 'Modul Ajar', icon: Layers },
-  { id: 'lkpd', label: 'LKPD Siswa', icon: ClipboardList },
-  { id: 'kaldik', label: 'Kalender Pendidikan', icon: CalendarRange },
-];
 
 export default function App() {
-  const [authReady, setAuthReady] = useState(false);
-  const [user, setUser] = useState<User | null>(null);
-  const [loadingData, setLoadingData] = useState(false);
+  const {
+    assessments,
+    authReady,
+    classes,
+    curriculumItems,
+    examAnswerKeys,
+    examGradings,
+    handleSignOut,
+    journals,
+    kaldikEvents,
+    lkpds,
+    loadingData,
+    modulAjars,
+    profile,
+    refreshWorkspace,
+    schedules,
+    selectedClassId,
+    selectedSubject,
+    sessions,
+    setSelectedClassId,
+    setSelectedSubject,
+    students,
+    textbooks,
+    user,
+  } = useWorkspaceData();
 
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('beranda');
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [selectedClassId, setSelectedClassId] = useState<string>('');
-  const [selectedSubject, setSelectedSubject] = useState<string>(DEFAULT_SUBJECTS[0]);
+  const {
+    activeTab,
+    handleNavigate,
+    handleOpenLkpdTarget,
+    handleOpenModulTarget,
+    handleUseCurriculumInJournal,
+    lkpdNavTarget,
+    setLkpdNavTarget,
+    mobileMenuOpen,
+    modulNavTarget,
+    setModulNavTarget,
+    presetCurriculumItem,
+    setMobileMenuOpen,
+    setPresetCurriculumItem,
+    unifiedSubView,
+  } = useWorkspaceNavigation({
+    classes,
+    selectedClassId,
+    setSelectedClassId,
+    setSelectedSubject,
+  });
 
-  const [profile, setProfile] = useState<TeacherProfile | null>(null);
-  const [classes, setClasses] = useState<ClassRoom[]>([]);
-  const [students, setStudents] = useState<Student[]>([]);
-  const [schedules, setSchedules] = useState<TeachingSchedule[]>([]);
-  const [sessions, setSessions] = useState<AttendanceSession[]>([]);
-  const [assessments, setAssessments] = useState<Assessment[]>([]);
-  const [journals, setJournals] = useState<TeachingJournal[]>([]);
-  const [curriculumItems, setCurriculumItems] = useState<CurriculumItem[]>([]);
-  const [textbooks, setTextbooks] = useState<Textbook[]>([]);
-  const [modulAjars, setModulAjars] = useState<ModulAjar[]>([]);
-  const [lkpds, setLkpds] = useState<LkpdWorksheet[]>([]);
-  const [kaldikEvents, setKaldikEvents] = useState<KaldikEvent[]>([]);
-  const [examGradings, setExamGradings] = useState<ExamGradingRecord[]>([]);
-  const [examAnswerKeys, setExamAnswerKeys] = useState<ExamAnswerKey[]>([]);
 
-  const [lkpdNavTarget, setLkpdNavTarget] = useState<{ lkpdId?: string; bookId?: string }>({});
-  const [modulNavTarget, setModulNavTarget] = useState<{ modulId?: string; bookId?: string }>({});
-  const [unifiedSubView, setUnifiedSubView] = useState<'catat' | 'riwayat' | 'rekap'>('catat');
-  const [presetCurriculumItem, setPresetCurriculumItem] = useState<CurriculumItem | null>(null);
 
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
-      setUser(nextUser);
-      setAuthReady(true);
-    });
-    return unsubscribe;
-  }, []);
 
-  const refreshWorkspace = useCallback(async () => {
-    const uid = auth.currentUser?.uid;
-    if (!uid) return;
-    setLoadingData(true);
-    try {
-      const [
-        profData,
-        clsData,
-        stuData,
-        schData,
-        sesData,
-        assData,
-        jrnData,
-        kurData,
-        bkData,
-        modulData,
-        lkpdData,
-        kldData,
-        examData,
-        keyData,
-      ] = await Promise.all([
-        fetchTeacherProfile(uid),
-        fetchClasses(uid),
-        fetchStudents(uid),
-        fetchSchedules(uid),
-        fetchAttendanceSessions(uid),
-        fetchAssessments(uid),
-        fetchJournals(uid),
-        fetchCurriculumItems(uid),
-        fetchTextbooks(uid),
-        fetchModulAjars(uid),
-        fetchLkpds(uid),
-        fetchKaldikEvents(uid),
-        fetchExamGradings(uid),
-        fetchExamAnswerKeys(uid),
-      ]);
 
-      setProfile(profData);
-      setClasses(clsData);
-      setStudents(stuData);
-      setSchedules(schData);
-      setSessions(sesData);
-      setAssessments(assData);
-      setJournals(jrnData);
-      setCurriculumItems(kurData);
-      setTextbooks(bkData);
-      setModulAjars(modulData);
-      setLkpds(lkpdData);
-      setKaldikEvents(kldData);
-      setExamGradings(examData);
-      setExamAnswerKeys(keyData);
 
-      const availableSubjects =
-        profData?.subjects && profData.subjects.length > 0 ? profData.subjects : DEFAULT_SUBJECTS;
-      setSelectedSubject((prev) =>
-        prev && availableSubjects.includes(prev) ? prev : availableSubjects[0]
-      );
 
-      setSelectedClassId((prev) => {
-        if (prev && clsData.some((c) => c.id === prev)) return prev;
-        return clsData[0]?.id || '';
-      });
-    } finally {
-      setLoadingData(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (authReady && user) {
-      void refreshWorkspace();
-    }
-  }, [authReady, user, refreshWorkspace]);
 
   const teacherSubjects =
     profile?.subjects && profile.subjects.length > 0 ? profile.subjects : DEFAULT_SUBJECTS;
 
-  const handleNavigate = (tab: WorkspaceTab, classId?: string, subject?: string) => {
-    if (classId) {
-      setSelectedClassId(classId);
-    }
-    if (subject) {
-      setSelectedSubject(subject);
-    }
-    const normalizedTab: WorkspaceTab = tab === 'absensi' ? 'jurnal' : tab;
-    if (tab === 'absensi' || tab === 'jurnal') {
-      setUnifiedSubView('catat');
-    }
-    setActiveTab(normalizedTab);
-    setMobileMenuOpen(false);
-  };
 
-  const handleUseCurriculumInJournal = (item: CurriculumItem) => {
-    const matchedClass =
-      classes.find((c) => c.gradeLevel === item.gradeLevel) ||
-      classes.find((c) => c.id === selectedClassId) ||
-      classes[0];
-    if (matchedClass) setSelectedClassId(matchedClass.id);
-    if (item.subject) setSelectedSubject(item.subject);
-    setPresetCurriculumItem(item);
-    setUnifiedSubView('catat');
-    setActiveTab('jurnal');
-    setMobileMenuOpen(false);
-  };
-
-  const handleOpenLkpdTarget = (options?: { bookId?: string; lkpdId?: string }) => {
-    setLkpdNavTarget(options || {});
-    setActiveTab('lkpd');
-    setMobileMenuOpen(false);
-  };
-
-  const handleOpenModulTarget = (options?: { bookId?: string; modulId?: string }) => {
-    setModulNavTarget(options || {});
-    setActiveTab('modul');
-    setMobileMenuOpen(false);
-  };
-
-  const handleSignOut = async () => {
-    await signOut(auth);
-    setProfile(null);
-    setClasses([]);
-    setStudents([]);
-    setSchedules([]);
-    setSessions([]);
-    setAssessments([]);
-    setJournals([]);
-    setCurriculumItems([]);
-    setTextbooks([]);
-    setModulAjars([]);
-    setLkpds([]);
-    setKaldikEvents([]);
-    setExamGradings([]);
-    setExamAnswerKeys([]);
-  };
 
   if (!authReady) {
     return (
@@ -304,97 +124,24 @@ export default function App() {
       )}
 
       {/* Sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-40 w-64 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 no-print ${
-          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
-        }`}
-      >
-        <div>
-          <div className="h-16 px-6 border-b border-slate-200 flex items-center justify-between">
-            <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap">
-              Agenda Mengajar PAI
-            </span>
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(false)}
-              aria-label="Tutup menu"
-              className="lg:hidden p-1.5 text-slate-500 hover:text-slate-800"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-
-          <nav className="p-4 space-y-1">
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleNavigate(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
-                    isActive
-                      ? 'bg-emerald-50 text-emerald-800'
-                      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
-                >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-emerald-700' : 'text-slate-400'}`} />
-                  <span className="truncate">{item.label}</span>
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div className="p-4 border-t border-slate-200 space-y-3">
-          <div className="px-2">
-            <p className="text-xs font-semibold text-slate-900 truncate">
-              {profile?.name || user.displayName || 'Guru PAI'}
-            </p>
-            <p className="text-xs text-slate-500 truncate mt-0.5">{user.email}</p>
-          </div>
-          <button
-            type="button"
-            onClick={handleSignOut}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs font-medium text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg transition-colors"
-          >
-            <LogOut className="w-4 h-4 shrink-0" />
-            <span>Keluar Akun</span>
-          </button>
-        </div>
-      </aside>
+      <AppSidebar
+        activeTab={activeTab}
+        handleNavigate={handleNavigate}
+        handleSignOut={handleSignOut}
+        mobileMenuOpen={mobileMenuOpen}
+        profile={profile}
+        setMobileMenuOpen={setMobileMenuOpen}
+        user={user}
+      />
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="h-16 bg-white border-b border-slate-200 px-6 flex items-center justify-between gap-8 no-print">
-          <div className="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(true)}
-              aria-label="Buka menu navigasi"
-              className="lg:hidden p-2 -ml-2 text-slate-600 hover:text-slate-900"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="text-slate-400 hidden sm:inline whitespace-nowrap">
-                Agenda Mengajar SMP
-              </span>
-              <span className="text-slate-300 hidden sm:inline">/</span>
-              <h1 className="font-semibold text-slate-900 truncate">{activeNav.label}</h1>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => handleNavigate(activeTab === 'jurnal' ? 'modul' : 'jurnal')}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>{activeTab === 'jurnal' ? 'Buka Modul Ajar' : 'Absensi & Jurnal'}</span>
-          </button>
-        </header>
+        <AppTopBar
+          activeNavLabel={activeNav.label}
+          activeTab={activeTab}
+          handleNavigate={handleNavigate}
+          setMobileMenuOpen={setMobileMenuOpen}
+        />
 
         <main className="flex-1 p-6 lg:p-8 max-w-7xl w-full mx-auto">
           {loadingData && classes.length === 0 && !profile ? (
