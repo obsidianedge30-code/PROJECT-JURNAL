@@ -1,28 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { auth } from '../../lib/firebase';
 import { deleteTextbookAndChapters } from '../../lib/firestoreService';
-import { closePdfDocument, openPdfDocumentFromBlob } from '../../lib/pdfClient';
 import {
   deletePdfFromLocalCache,
   getPdfFromLocalCache,
   savePdfToLocalCache,
 } from '../../lib/pdfLocalCache';
 import type { Textbook } from '../../types/pai';
-import {
-  isPdfDocument,
-  isSupportedBookFile,
-  MAX_FILE_BYTES,
-  parseResponseSafely,
-  uploadFileInChunks,
-  type BookFeedback,
-} from './textbookHelpers';
+import { parseResponseSafely, type BookFeedback } from './textbookHelpers';
 
 interface UseBookReaderParams {
   uid: string;
   setFeedback: Dispatch<SetStateAction<BookFeedback | null>>;
   onRefreshAll: () => Promise<void>;
 }
+
+import { useBookReattach } from './useBookReattach';
 
 export function useBookReader({
   uid,
@@ -37,15 +31,12 @@ const [readerUrl, setReaderUrl] = useState<string | null>(null);
 const [readerLoading, setReaderLoading] = useState(false);
 const [readerMissingFile, setReaderMissingFile] = useState(false);
 const [readerError, setReaderError] = useState<string | null>(null);
-const [reattachingBookId, setReattachingBookId] = useState<string | null>(null);
 
 const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
 const [deletingId, setDeletingId] = useState<string | null>(null);
 
-const reattachInputRef = useRef<HTMLInputElement | null>(null);
 
-const [pendingReattachBook, setPendingReattachBook] = useState<Textbook | null>(null);
 
 useEffect(() => {
   return () => {
@@ -122,67 +113,16 @@ const openBookReader = async (book: Textbook) => {
   }
 };
 
-const triggerReattach = (book: Textbook) => {
-  setPendingReattachBook(book);
-  reattachInputRef.current?.click();
-};
-
-const handleReattachFileSelected = async (file: File) => {
-  const target = pendingReattachBook;
-  if (!target) return;
-  if (!isSupportedBookFile(file)) {
-    setFeedback({
-      type: 'error',
-      message: 'Format file lampiran belum didukung.',
-    });
-    return;
-  }
-  if (file.size === 0 || file.size > MAX_FILE_BYTES) {
-    setFeedback({ type: 'error', message: 'Ukuran file maksimal 45 MB.' });
-    return;
-  }
-
-  setReattachingBookId(target.id);
-  try {
-    if (isPdfDocument(file)) {
-      const doc = await openPdfDocumentFromBlob(file);
-      await closePdfDocument(doc);
-    }
-
-    await savePdfToLocalCache(target.id, file);
-    const token = await auth.currentUser?.getIdToken();
-    if (token) {
-      await uploadFileInChunks(file, target.id, token).catch(() => undefined);
-    }
-
-    if (readerBook?.id === target.id) {
-      if (readerUrl) URL.revokeObjectURL(readerUrl);
-      setReaderBlob(file);
-      setReaderUrl(URL.createObjectURL(file));
-      setReaderMissingFile(false);
-      setReaderError(null);
-    }
-    setFeedback({
-      type: 'success',
-      message: `File untuk "${target.title}" berhasil disimpan ke perangkat ini dan siap dibuka.`,
-      book: target,
-    });
-  } catch (err) {
-    setFeedback({
-      type: 'error',
-      message:
-        err instanceof Error
-          ? err.message
-          : 'Gagal melampirkan file. Pastikan file tidak rusak atau terkunci sandi.',
-    });
-  } finally {
-    setReattachingBookId(null);
-    setPendingReattachBook(null);
-    if (reattachInputRef.current) {
-      reattachInputRef.current.value = '';
-    }
-  }
-};
+const { reattachingBookId, reattachInputRef, triggerReattach, handleReattachFileSelected } =
+  useBookReattach({
+    setFeedback,
+    readerBook,
+    readerUrl,
+    setReaderBlob,
+    setReaderUrl,
+    setReaderMissingFile,
+    setReaderError,
+  });
 
 const handleDeleteBook = async (book: Textbook) => {
   if (deletingId) return;
