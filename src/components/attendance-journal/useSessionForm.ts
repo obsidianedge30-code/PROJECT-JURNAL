@@ -1,19 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import { buildChapterSubMaterialPlan } from '../../lib/curriculumHelpers';
 import { fetchAttendanceEntries } from '../../lib/firestoreService';
 import { getTodayIsoDate } from '../../lib/validation';
 import { subjectUsesPaiElements } from '../../types/pai';
-import type {
-  AttendanceSession,
-  AttendanceStatus,
-  ClassRoom,
-  CurriculumItem,
-  ElementPai,
-  Student,
-  TeachingJournal,
-  Textbook,
-} from '../../types/pai';
+import type { AttendanceSession, AttendanceStatus, ClassRoom, CurriculumItem, Student, TeachingJournal, Textbook } from '../../types/pai';
 
 
 interface UseSessionFormParams {
@@ -33,6 +24,8 @@ interface UseSessionFormParams {
 
 import { useSessionChapter } from './useSessionChapter';
 
+import { useSessionFormState } from './useSessionFormState';
+
 export function useSessionForm({
   uid,
   activeClass,
@@ -46,34 +39,28 @@ export function useSessionForm({
   onClearPreset,
   setSubView,
 }: UseSessionFormParams) {
-const [activeSessionId, setActiveSessionId] = useState<string>('new');
-const [date, setDate] = useState(getTodayIsoDate());
-const [meetingNumber, setMeetingNumber] = useState('1');
-const [periodRange, setPeriodRange] = useState('Jam ke 1-3');
-const [selectedChapterId, setSelectedChapterId] = useState<string>('');
-const [selectedSubIdx, setSelectedSubIdx] = useState<number | null>(null);
-
-const [elementPai, setElementPai] = useState<ElementPai>(
-  subjectUsesPaiElements(activeSubject) ? "Al-Qur'an dan Hadis" : 'Umum'
-);
-const [topic, setTopic] = useState('');
-const [nextTopic, setNextTopic] = useState('');
-const [learningObjective, setLearningObjective] = useState('');
-const [activities, setActivities] = useState('');
-const [reflection, setReflection] = useState('');
-const [sessionNotes, setSessionNotes] = useState('');
-
-const [statusMap, setStatusMap] = useState<Record<string, AttendanceStatus>>({});
-const [noteMap, setNoteMap] = useState<Record<string, string>>({});
-const [existingEntryIds, setExistingEntryIds] = useState<Set<string>>(new Set());
-const [loadingEntries, setLoadingEntries] = useState(false);
-const [saving, setSaving] = useState(false);
-const [copyingPrevious, setCopyingPrevious] = useState(false);
-const [savedNotice, setSavedNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(
-  null
-);
-const [confirmDeleteSessionId, setConfirmDeleteSessionId] = useState<string | null>(null);
-const [deletingSessionId, setDeletingSessionId] = useState<string | null>(null);
+const form = useSessionFormState({ activeSubject });
+const {
+  activeSessionId,
+  setActiveSessionId,
+  setDate,
+  setMeetingNumber,
+  setPeriodRange,
+  selectedChapterId,
+  setSelectedChapterId,
+  setSelectedSubIdx,
+  setElementPai,
+  setTopic,
+  setNextTopic,
+  setLearningObjective,
+  setActivities,
+  setReflection,
+  setSessionNotes,
+  setStatusMap,
+  setNoteMap,
+  setExistingEntryIds,
+  setLoadingEntries,
+} = form;
 
 const chapter = useSessionChapter({
   availableChapters, activeSubject, textbookById, selectedChapterId, presetCurriculumItem, onClearPreset, setSubView,
@@ -95,7 +82,7 @@ useEffect(() => {
   } else if (!hasClassSessions) {
     setMeetingNumber('1');
   }
-}, [activeClassId, activeSubject, hasClassSessions, maxMeetingNumber, activeSessionId]);
+}, [activeClassId, activeSubject, hasClassSessions, maxMeetingNumber, activeSessionId, setMeetingNumber]);
 
 const resetFormFieldsForNew = () => {
   setSelectedChapterId('');
@@ -211,48 +198,7 @@ useEffect(() => {
 
 return {
     ...chapter,
-  activeSessionId,
-  setActiveSessionId,
-  date,
-  setDate,
-  meetingNumber,
-  setMeetingNumber,
-  periodRange,
-  setPeriodRange,
-  selectedChapterId,
-  setSelectedChapterId,
-  selectedSubIdx,
-  setSelectedSubIdx,
-  elementPai,
-  setElementPai,
-  topic,
-  setTopic,
-  nextTopic,
-  setNextTopic,
-  learningObjective,
-  setLearningObjective,
-  activities,
-  setActivities,
-  reflection,
-  setReflection,
-  sessionNotes,
-  setSessionNotes,
-  statusMap,
-  setStatusMap,
-  noteMap,
-  setNoteMap,
-  existingEntryIds,
-  loadingEntries,
-  saving,
-  setSaving,
-  copyingPrevious,
-  setCopyingPrevious,
-  savedNotice,
-  setSavedNotice,
-  confirmDeleteSessionId,
-  setConfirmDeleteSessionId,
-  deletingSessionId,
-  setDeletingSessionId,
+  ...form,
   resetFormFieldsForNew,
 };
 }
