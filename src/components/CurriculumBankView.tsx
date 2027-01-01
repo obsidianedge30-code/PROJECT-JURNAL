@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
 import { downloadCsv } from '../lib/csvExport';
 import { compareCurriculumOrder } from '../lib/curriculumHelpers';
 import { auth } from '../lib/firebase';
