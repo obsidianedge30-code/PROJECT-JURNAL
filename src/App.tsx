@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   BarChart3,
@@ -38,17 +38,36 @@ import {
 } from './lib/firestoreService';
 import { LoginView } from './components/LoginView';
 import { OverviewGuideView } from './components/OverviewGuideView';
-import { ClassAnalyticsView } from './components/ClassAnalyticsView';
 import { ClassesStudentsView } from './components/ClassesStudentsView';
 import { ScheduleView } from './components/ScheduleView';
-import { AttendanceJournalView } from './components/AttendanceJournalView';
 import { GradebookView } from './components/GradebookView';
-import { ExamGraderView } from './components/ExamGraderView';
-import { CurriculumBankView } from './components/CurriculumBankView';
-import { TextbookLibraryView } from './components/TextbookLibraryView';
-import { ModulAjarView } from './components/ModulAjarView';
-import { LkpdView } from './components/LkpdView';
-import { KaldikView } from './components/KaldikView';
+
+// Heavy views are lazy-loaded to keep the initial bundle small; each
+// becomes its own chunk fetched only when its tab is opened.
+const ClassAnalyticsView = lazy(() =>
+  import('./components/ClassAnalyticsView').then((m) => ({ default: m.ClassAnalyticsView })),
+);
+const AttendanceJournalView = lazy(() =>
+  import('./components/AttendanceJournalView').then((m) => ({ default: m.AttendanceJournalView })),
+);
+const ExamGraderView = lazy(() =>
+  import('./components/ExamGraderView').then((m) => ({ default: m.ExamGraderView })),
+);
+const CurriculumBankView = lazy(() =>
+  import('./components/CurriculumBankView').then((m) => ({ default: m.CurriculumBankView })),
+);
+const TextbookLibraryView = lazy(() =>
+  import('./components/TextbookLibraryView').then((m) => ({ default: m.TextbookLibraryView })),
+);
+const ModulAjarView = lazy(() =>
+  import('./components/ModulAjarView').then((m) => ({ default: m.ModulAjarView })),
+);
+const LkpdView = lazy(() =>
+  import('./components/LkpdView').then((m) => ({ default: m.LkpdView })),
+);
+const KaldikView = lazy(() =>
+  import('./components/KaldikView').then((m) => ({ default: m.KaldikView })),
+);
 import {
   DEFAULT_SUBJECTS,
   type Assessment,
@@ -385,7 +404,14 @@ export default function App() {
               <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
             </div>
           ) : (
-            <>
+            <Suspense
+              fallback={
+                <div className="space-y-4">
+                  <div className="h-32 bg-white border border-slate-200 rounded-xl animate-pulse" />
+                  <div className="h-64 bg-white border border-slate-200 rounded-xl animate-pulse" />
+                </div>
+              }
+            >
               {activeTab === 'beranda' && (
                 <OverviewGuideView
                   uid={user.uid}
@@ -497,7 +523,7 @@ export default function App() {
                   onSelectClass={setSelectedClassId}
                   onSelectSubject={setSelectedSubject}
                   onRefreshAll={refreshWorkspace}
-                  onNavigateToGradebook={(cid, subj) => handleNavigate('nilai', cid, subj)}
+                  onNavigateToGradebook={(cid: string | undefined, subj: string | undefined) => handleNavigate('nilai', cid, subj)}
                 />
               )}
 
@@ -571,7 +597,7 @@ export default function App() {
                   onRefreshAll={refreshWorkspace}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </main>
       </div>
