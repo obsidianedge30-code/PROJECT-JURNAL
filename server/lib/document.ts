@@ -1,5 +1,4 @@
 import path from 'node:path';
-import zlib from 'node:zlib';
 import mammoth from 'mammoth';
 import { MAX_TEXT_CHARS } from '../config.ts';
 import { decodeXmlEntities, extractZipEntries } from './documentZip.ts';
