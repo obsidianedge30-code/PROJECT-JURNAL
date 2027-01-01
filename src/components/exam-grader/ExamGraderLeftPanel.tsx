@@ -1,5 +1,4 @@
 import type { ChangeEvent, Dispatch, RefObject, SetStateAction } from 'react';
-import { Upload } from 'lucide-react';
 import type { SubjectTheme } from '../../lib/subjectTheme';
 import type {
   ClassRoom,
