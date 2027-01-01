@@ -1,18 +1,11 @@
-import {
-  ClipboardCheck,
-} from 'lucide-react';
 import { AttendanceHeader } from './attendance-journal/AttendanceHeader';
 import { AttendanceRekapView } from './attendance-journal/AttendanceRekapView';
-import { JournalFormModal } from './attendance-journal/JournalFormModal';
 import { JournalHistoryView } from './attendance-journal/JournalHistoryView';
-import { SessionSidebar } from './attendance-journal/SessionSidebar';
-import { SessionWorkspace } from './attendance-journal/SessionWorkspace';
 import { PrintableAttendanceSheet } from './attendance-journal/PrintableAttendanceSheet';
 import { useAttendanceRekap } from './attendance-journal/useAttendanceRekap';
 import { useJournalManager } from './attendance-journal/useJournalManager';
 import { useSessionForm } from './attendance-journal/useSessionForm';
 import { useSessionActions } from './attendance-journal/useSessionActions';
-import { formatIndonesianDate } from '../lib/validation';
 import { type AttendanceSession, type ClassRoom, type CurriculumItem, type Student, type TeachingJournal, type Textbook } from '../types/pai';
 
 interface AttendanceJournalViewProps {
@@ -35,6 +28,9 @@ interface AttendanceJournalViewProps {
 }
 
 import { useAttendanceScope } from './attendance-journal/useAttendanceScope';
+
+import { AttendanceCatatView } from './attendance-journal/AttendanceCatatView';
+import { AttendanceJournalModal } from './attendance-journal/AttendanceJournalModal';
 
 export function AttendanceJournalView({
   uid,
@@ -64,101 +60,38 @@ export function AttendanceJournalView({
 
   const sessionForm = useSessionForm({ uid, activeClass, activeSubject, classStudents, classSessions, journals, availableChapters, textbookById, presetCurriculumItem, onClearPreset, setSubView });
 
-  const {
-    activeSessionId,
-    setActiveSessionId,
-    date,
-    setDate,
-    meetingNumber,
-    setMeetingNumber,
-    periodRange,
-    setPeriodRange,
-    selectedChapterId,
-    setSelectedChapterId,
-    selectedSubIdx,
-    setSelectedSubIdx,
-    topic,
-    nextTopic,
-    sessionNotes,
-    setSessionNotes,
-    statusMap,
-    setStatusMap,
-    noteMap,
-    setNoteMap,
-    loadingEntries,
-    saving,
-    copyingPrevious,
-    savedNotice,
-    setSavedNotice,
-    confirmDeleteSessionId,
-    setConfirmDeleteSessionId,
-    deletingSessionId,
-    selectedChapter,
-    selectedBook,
-    chapterSubPlan,
-    handleSelectChapter,
-    applySubMaterial,
-    resetFormFieldsForNew,
-    counts,
-    handleMarkAllStatus,
-    previousSession,
-    handleCopyPreviousAttendance,
-    handleSaveUnified,
-    handleDeleteSession,
-  } = {
+const session = {
     ...sessionForm,
     ...useSessionActions({ form: sessionForm, uid, activeClass, activeSubject, classStudents, classSessions, journals, onRefreshAll }),
-  };
-
+};
   const {
-    filterJournalSubject,
-    setFilterJournalSubject,
-    filterJournalClassId,
-    setFilterJournalClassId,
-    filterJournalElement,
-    setFilterJournalElement,
-    showJournalModal,
-    setShowJournalModal,
-    editingJournal,
-    jClassId,
-    setJClassId,
-    jSubject,
-    setJSubject,
-    jDate,
-    setJDate,
-    jPeriodRange,
-    setJPeriodRange,
-    jElementPai,
-    setJElementPai,
-    jTopic,
-    setJTopic,
-    jObjective,
-    setJObjective,
-    jActivities,
-    setJActivities,
-    jReflection,
-    setJReflection,
-    jFollowUp,
-    setJFollowUp,
-    jAttendanceSummary,
-    setJAttendanceSummary,
-    jChapterId,
-    setJChapterId,
-    jSubIdx,
-    setJSubIdx,
-    jSaving,
-    jDeletingId,
-    filteredJournals,
-    jClassObj,
-    jAvailableChapters,
-    jSelectedChapter,
-    jChapterSubPlan,
-    openNewJournalModal,
-    openEditJournalModal,
-    handleSaveJournalModal,
-    handleDeleteJournalRow,
-    handleExportJournalCsv,
-  } = useJournalManager({ uid, subjects, classes, journals, curriculumItems, textbookById, activeClass, activeSubject, onRefreshAll });
+    setActiveSessionId,
+    date,
+    meetingNumber,
+    periodRange,
+    setSelectedChapterId,
+    setSelectedSubIdx,
+    topic,
+    statusMap,
+    noteMap,
+    setSavedNotice,
+  } = session;
+
+  const journal = useJournalManager({ uid, subjects, classes, journals, curriculumItems, textbookById, activeClass, activeSubject, onRefreshAll });
+const {
+  filterJournalSubject,
+  setFilterJournalSubject,
+  filterJournalClassId,
+  setFilterJournalClassId,
+  filterJournalElement,
+  setFilterJournalElement,
+  jDeletingId,
+  filteredJournals,
+  openNewJournalModal,
+  openEditJournalModal,
+  handleDeleteJournalRow,
+  handleExportJournalCsv,
+} = journal;
 
   const {
     loadingRekap,
@@ -189,85 +122,17 @@ export function AttendanceJournalView({
         subjects={subjects}
       />
       {/* SUBVIEW 1: CATAT PERTEMUAN TERPADU */}
-      {subView === 'catat' && (
-        <>
-          {!activeClass || classStudents.length === 0 ? (
-            <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
-              <ClipboardCheck className="w-9 h-9 text-slate-300 mx-auto" />
-              <p className="text-sm font-medium text-slate-700">
-                {!activeClass
-                  ? 'Belum ada kelas terdaftar.'
-                  : `Kelas ${activeClass.name} belum memiliki daftar siswa.`}
-              </p>
-              <p className="text-xs text-slate-500">
-                Silakan tambahkan kelas dan nama siswa di menu Kelas &amp; Siswa terlebih dahulu.
-              </p>
-            </div>
-          ) : (
-            <div className="grid lg:grid-cols-12 gap-6 items-start">
-              {/* Session History Sidebar */}
-              <SessionSidebar
-                activeClass={activeClass}
-                activeSessionId={activeSessionId}
-                activeSubject={activeSubject}
-                classSessions={classSessions}
-                confirmDeleteSessionId={confirmDeleteSessionId}
-                deletingSessionId={deletingSessionId}
-                handleDeleteSession={handleDeleteSession}
-                journals={journals}
-                resetFormFieldsForNew={resetFormFieldsForNew}
-                setActiveSessionId={setActiveSessionId}
-                setConfirmDeleteSessionId={setConfirmDeleteSessionId}
-                setSavedNotice={setSavedNotice}
-                subjectTheme={subjectTheme}
-              />
-              {/* Unified Attendance + Journal Workspace */}
-              <SessionWorkspace
-                activeClass={activeClass}
-                activeSessionId={activeSessionId}
-                activeSubject={activeSubject}
-                applySubMaterial={applySubMaterial}
-                availableChapters={availableChapters}
-                chapterSubPlan={chapterSubPlan}
-                classStudents={classStudents}
-                counts={counts}
-                date={date}
-                onMarkAllStatus={handleMarkAllStatus}
-                copyingPrevious={copyingPrevious}
-                onCopyPreviousAttendance={handleCopyPreviousAttendance}
-                previousSessionLabel={
-                  previousSession
-                    ? `Pertemuan ke-${previousSession.meetingNumber} · ${formatIndonesianDate(previousSession.date)}`
-                    : null
-                }
-                handleSaveUnified={handleSaveUnified}
-                handleSelectChapter={handleSelectChapter}
-                loadingEntries={loadingEntries}
-                meetingNumber={meetingNumber}
-                nextTopic={nextTopic}
-                noteMap={noteMap}
-                periodRange={periodRange}
-                savedNotice={savedNotice}
-                saving={saving}
-                selectedBook={selectedBook}
-                selectedChapter={selectedChapter}
-                selectedChapterId={selectedChapterId}
-                selectedSubIdx={selectedSubIdx}
-                sessionNotes={sessionNotes}
-                setDate={setDate}
-                setMeetingNumber={setMeetingNumber}
-                setNoteMap={setNoteMap}
-                setPeriodRange={setPeriodRange}
-                setSessionNotes={setSessionNotes}
-                setStatusMap={setStatusMap}
-                statusMap={statusMap}
-                subjectTheme={subjectTheme}
-                topic={topic}
-              />
-            </div>
-          )}
-        </>
-      )}
+      <AttendanceCatatView
+        session={session}
+        subView={subView}
+        activeSubject={activeSubject}
+        activeClass={activeClass}
+        classStudents={classStudents}
+        classSessions={classSessions}
+        availableChapters={availableChapters}
+        subjectTheme={subjectTheme}
+        journals={journals}
+      />
 
       {/* SUBVIEW 2: RIWAYAT JURNAL MENGAJAR */}
       {subView === 'riwayat' && (
@@ -306,47 +171,12 @@ export function AttendanceJournalView({
       )}
 
       {/* Modal: Standalone Create / Edit Journal (with Bab -> Sub-Materi Cascading) */}
-      {showJournalModal && (
-        <JournalFormModal
-          classes={classes}
-          editingJournal={editingJournal}
-          handleSaveJournalModal={handleSaveJournalModal}
-          jActivities={jActivities}
-          jAttendanceSummary={jAttendanceSummary}
-          jAvailableChapters={jAvailableChapters}
-          jChapterId={jChapterId}
-          jChapterSubPlan={jChapterSubPlan}
-          jClassId={jClassId}
-          jClassObj={jClassObj}
-          jDate={jDate}
-          jElementPai={jElementPai}
-          jFollowUp={jFollowUp}
-          jObjective={jObjective}
-          jPeriodRange={jPeriodRange}
-          jReflection={jReflection}
-          jSaving={jSaving}
-          jSelectedChapter={jSelectedChapter}
-          jSubIdx={jSubIdx}
-          jSubject={jSubject}
-          jTopic={jTopic}
-          setJActivities={setJActivities}
-          setJAttendanceSummary={setJAttendanceSummary}
-          setJChapterId={setJChapterId}
-          setJClassId={setJClassId}
-          setJDate={setJDate}
-          setJElementPai={setJElementPai}
-          setJFollowUp={setJFollowUp}
-          setJObjective={setJObjective}
-          setJPeriodRange={setJPeriodRange}
-          setJReflection={setJReflection}
-          setJSubIdx={setJSubIdx}
-          setJSubject={setJSubject}
-          setJTopic={setJTopic}
-          setShowJournalModal={setShowJournalModal}
-          subjects={subjects}
-          textbookById={textbookById}
-        />
-      )}
+      <AttendanceJournalModal
+        journal={journal}
+        classes={classes}
+        subjects={subjects}
+        textbookById={textbookById}
+      />
     </div>
     {activeClass && (
       <div className="hidden print:block">
