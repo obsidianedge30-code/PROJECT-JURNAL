@@ -1,18 +1,5 @@
-import { useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
-import { createAssessment, saveExamGrading, saveStudentGradesBatch } from '../../lib/firestoreService';
-import { getTodayIsoDate } from '../../lib/validation';
-import { extractMcqLetterClient, parseClientAnswerKeyText } from './examFilePrep';
-import type {
-  Assessment,
-  ClassRoom,
-  ExamAnswerKeyItem,
-  ExamGradingQuestion,
-  ExamGradingRecord,
-  ExamQuestionStatus,
-  ExamScoringMode,
-} from '../../types/pai';
-import { subjectUsesPaiElements } from '../../types/pai';
+import type { Assessment, ClassRoom, ExamAnswerKeyItem, ExamGradingQuestion, ExamGradingRecord, ExamScoringMode } from '../../types/pai';
 
 export interface LiveStats {
   total: number;
@@ -76,6 +63,10 @@ export interface UseExamRecordActionsParams {
 }
 
 
+import { useExamQuestionRows } from './useExamQuestionRows';
+import { useExamRecordLoad } from './useExamRecordLoad';
+import { useExamRecordSave } from './useExamRecordSave';
+
 export function useExamRecordEditor({
   uid,
   subjects,
@@ -125,220 +116,69 @@ export function useExamRecordEditor({
   setSheetPageImages,
   setSheetPageCount,
 }: UseExamRecordActionsParams) {
-const [saving, setSaving] = useState(false);
 
-const handleQuestionStatusChange = (index: number, nextStatus: ExamQuestionStatus) => {
-  setQuestions((prev) =>
-    prev.map((q, idx) => (idx === index ? { ...q, status: nextStatus } : q))
-  );
-};
+const { handleAddBlankQuestionRow, handleQuestionStatusChange, handleQuestionStudentAnswerChange } = useExamQuestionRows({
+  activeKeyItems,
+  setQuestions,
+});
 
-const handleQuestionStudentAnswerChange = (index: number, nextAns: string) => {
-  setQuestions((prev) =>
-    prev.map((q, idx) => {
-      if (idx !== index) return q;
-      const cleanNext = nextAns.slice(0, 120);
-      const trimmed = cleanNext.trim();
-      let nextStatus = q.status;
+const { handleSaveRecord, saving } = useExamRecordSave({
+  uid,
+  subjects,
+  activeSubject,
+  activeClass,
+  studentName,
+  studentId,
+  examTitle,
+  date,
+  assessments,
+  liveStats,
+  answerKey,
+  summaryNote,
+  savedAssessmentId,
+  questions,
+  editingRecordId,
+  parsedKkm,
+  scoringMode,
+  parsedPoints,
+  onRefreshAll,
+  setSavedAssessmentId,
+  setEditingRecordId,
+  setErrorMsg,
+  setNoticeMsg,
+});
 
-      if (!trimmed || trimmed === '-') {
-        nextStatus = 'kosong';
-      } else {
-        const stuLetter = extractMcqLetterClient(trimmed);
-        const keyLetter = extractMcqLetterClient(q.correctAnswer || '');
-        if (stuLetter && keyLetter) {
-          nextStatus = stuLetter === keyLetter ? 'benar' : 'salah';
-        }
-      }
-
-      return { ...q, studentAnswer: cleanNext, status: nextStatus };
-    })
-  );
-};
-
-const handleAddBlankQuestionRow = () => {
-  setQuestions((prev) => {
-    const nextNumber = prev.length + 1;
-    const keyMatch = activeKeyItems.find((k) => k.number === nextNumber);
-    return [
-      ...prev,
-      {
-        number: nextNumber,
-        studentAnswer: '-',
-        correctAnswer: keyMatch?.answer || '-',
-        status: keyMatch ? 'kosong' : 'benar',
-        note: '',
-      },
-    ];
-  });
-};
-
-const handleSaveRecord = async (pushToGradebook: boolean) => {
-  const cleanStudentName = studentName.trim();
-  if (!cleanStudentName) {
-    setErrorMsg('Isi atau pilih nama siswa terlebih dahulu sebelum menyimpan.');
-    return;
-  }
-
-  if (pushToGradebook && (!activeClass || !studentId)) {
-    setErrorMsg(
-      'Untuk memasukkan ke Daftar Nilai, pilih Kelas dan cocokkan Nama Siswa dari daftar kelas terlebih dahulu.'
-    );
-    return;
-  }
-
-  setSaving(true);
-  setErrorMsg(null);
-  setNoticeMsg(null);
-
-  try {
-    let targetAssessmentId = savedAssessmentId;
-
-    if (pushToGradebook && activeClass && studentId) {
-      const cleanTitle = (examTitle.trim() || 'Ulangan Harian').slice(0, 120);
-      const existingAss =
-        assessments.find((a) => a.id === savedAssessmentId) ||
-        assessments.find(
-          (a) =>
-            a.classId === activeClass.id &&
-            (a.subject || subjects[0]) === activeSubject &&
-            a.title.toLowerCase() === cleanTitle.toLowerCase()
-        );
-
-      if (existingAss) {
-        targetAssessmentId = existingAss.id;
-      } else {
-        targetAssessmentId = await createAssessment(uid, {
-          classId: activeClass.id,
-          className: activeClass.name,
-          subject: activeSubject,
-          title: cleanTitle,
-          category: 'Sumatif',
-          elementPai: subjectUsesPaiElements(activeSubject) ? "Al-Qur'an dan Hadis" : 'Umum',
-          date,
-          maxScore: 100,
-          weight: 30,
-        });
-      }
-
-      await saveStudentGradesBatch(uid, activeClass.id, [
-        {
-          assessmentId: targetAssessmentId,
-          studentId,
-          score: liveStats.score,
-          note: `Dari Pemeriksaan Foto (${liveStats.correct}/${liveStats.total} benar)`,
-          exists: false,
-        },
-      ]);
-      setSavedAssessmentId(targetAssessmentId);
-    }
-
-    const savedId = await saveExamGrading(
-      uid,
-      {
-        examTitle: examTitle.trim() || 'Ulangan Harian',
-        subject: activeSubject,
-        classId: activeClass?.id || '',
-        className: activeClass?.name || '',
-        studentId: studentId || '',
-        studentName: cleanStudentName,
-        date,
-        kkm: parsedKkm,
-        scoringMode,
-        pointsPerCorrect: parsedPoints,
-        totalQuestions: liveStats.total,
-        correctCount: liveStats.correct,
-        wrongCount: liveStats.wrong,
-        blankCount: liveStats.blank,
-        score: liveStats.score,
-        passedKkm: liveStats.passedKkm,
-        answerKey: answerKey.trim(),
-        summaryNote: summaryNote.trim(),
-        questionsJson: JSON.stringify(questions).slice(0, 6000),
-        savedAssessmentId: targetAssessmentId,
-      },
-      editingRecordId || undefined
-    );
-
-    setEditingRecordId(savedId);
-    await onRefreshAll();
-    setNoticeMsg(
-      pushToGradebook
-        ? `Nilai ${liveStats.score} untuk ${cleanStudentName} berhasil disimpan dan masuk ke Daftar Nilai.`
-        : `Hasil ulangan ${cleanStudentName} (${liveStats.score}) berhasil disimpan ke riwayat.`
-    );
-  } catch (err) {
-    setErrorMsg(err instanceof Error ? err.message : 'Gagal menyimpan hasil ulangan.');
-  } finally {
-    setSaving(false);
-  }
-};
-
-const handleLoadHistoryRecord = (rec: ExamGradingRecord) => {
-  setEditingRecordId(rec.id);
-  setExamTitle(rec.examTitle);
-  if (rec.subject && subjects.includes(rec.subject)) {
-    onSelectSubject(rec.subject);
-  }
-  setDate(rec.date || getTodayIsoDate());
-  setClassId(rec.classId || '');
-  setStudentId(rec.studentId || '');
-  setStudentName(rec.studentName);
-  setKkmInput(String(rec.kkm));
-  setScoringMode(rec.scoringMode);
-  setPointsInput(String(rec.pointsPerCorrect));
-  if (rec.answerKey) {
-    setAnswerKey(rec.answerKey);
-    setActiveKeyItems(parseClientAnswerKeyText(rec.answerKey));
-  }
-  setSummaryNote(rec.summaryNote || '');
-  setSavedAssessmentId(rec.savedAssessmentId || '');
-  setManualTotalQuestions(rec.totalQuestions);
-  setManualCorrectCount(rec.correctCount);
-  setManualBlankCount(rec.blankCount);
-  try {
-    const parsed = JSON.parse(rec.questionsJson || '[]') as ExamGradingQuestion[];
-    setQuestions(Array.isArray(parsed) ? parsed : []);
-  } catch {
-    setQuestions([]);
-  }
-  setPhotoPreviewUrl('');
-  setSheetBase64('');
-  setSheetFileName('');
-  setSheetFileSize(0);
-  setSheetTextFallback('');
-  setSheetPageImages([]);
-  setSheetPageCount(0);
-  setErrorMsg(null);
-  setNoticeMsg(`Memuat hasil pemeriksaan ${rec.studentName}.`);
-};
-
-// Lembar Baru mempertahankan Kunci Jawaban Master & aturan nilai agar tinggal foto lembar siswa berikutnya
-
-const handleResetForm = () => {
-  setEditingRecordId(null);
-  setStudentId('');
-  setStudentName('');
-  setQuestions([]);
-  setManualTotalQuestions(Math.max(1, activeKeyItems.length || 10));
-  setManualCorrectCount(0);
-  setManualBlankCount(0);
-  setSummaryNote('');
-  setSavedAssessmentId('');
-  setPhotoPreviewUrl('');
-  setSheetBase64('');
-  setSheetFileName('');
-  setSheetFileSize(0);
-  setSheetTextFallback('');
-  setSheetPageImages([]);
-  setSheetPageCount(0);
-  setErrorMsg(null);
-  setNoticeMsg(
-    activeKeyItems.length > 0
-      ? `Siap memeriksa lembar berikutnya · Kunci jawaban (${activeKeyItems.length} soal) tetap terbawa otomatis.`
-      : null
-  );
-};
+const { handleLoadHistoryRecord, handleResetForm } = useExamRecordLoad({
+  subjects,
+  activeKeyItems,
+  onSelectSubject,
+  setQuestions,
+  setManualTotalQuestions,
+  setManualCorrectCount,
+  setManualBlankCount,
+  setSummaryNote,
+  setSavedAssessmentId,
+  setEditingRecordId,
+  setStudentId,
+  setStudentName,
+  setExamTitle,
+  setDate,
+  setClassId,
+  setKkmInput,
+  setScoringMode,
+  setPointsInput,
+  setAnswerKey,
+  setActiveKeyItems,
+  setErrorMsg,
+  setNoticeMsg,
+  setPhotoPreviewUrl,
+  setSheetBase64,
+  setSheetFileName,
+  setSheetFileSize,
+  setSheetTextFallback,
+  setSheetPageImages,
+  setSheetPageCount,
+});
 
 return {
   handleAddBlankQuestionRow,
