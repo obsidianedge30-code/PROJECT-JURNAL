@@ -82,7 +82,9 @@ Berdasarkan modul yang tersedia di aplikasi, fitur utama PROJECT-JURNAL meliputi
 | `bun run build` | Membuat build produksi dengan Vite. |
 | `bun run preview` | Meninjau hasil build Vite secara lokal. |
 | `bun run start` | Menjalankan server menggunakan Node.js. |
-| `bun run lint` | Menjalankan pemeriksaan tipe TypeScript tanpa menghasilkan file. |
+| `bun run typecheck` | Menjalankan pemeriksaan tipe TypeScript tanpa menghasilkan file. |
+| `bun run lint:eslint` | Menjalankan ESLint (TypeScript, React Hooks, dan aturan Firestore). |
+| `bun run lint` | Menjalankan typecheck dan ESLint sekaligus. |
 | `bun run clean` | Menghapus artefak build tertentu. |
 
 ## Panduan pengujian
@@ -95,7 +97,7 @@ Jalankan perintah berikut setelah mengubah kode:
 # Instal dependensi sesuai bun.lock
 bun install --frozen-lockfile
 
-# Pemeriksaan tipe TypeScript
+# Pemeriksaan tipe TypeScript + ESLint
 bun run lint
 
 # Jalankan unit test murni
@@ -108,7 +110,7 @@ bun run test:firestore
 bun run build
 ```
 
-`bun run test` menjalankan unit test murni di `tests/unit/` menggunakan Bun. `bun run lint` menjalankan `tsc --noEmit`, sehingga hanya memeriksa tipe tanpa menghasilkan file output. `bun run build` memeriksa apakah seluruh aplikasi dapat dibundel oleh Vite. Ketiga pemeriksaan tersebut dijalankan oleh GitHub Actions.
+`bun run test` menjalankan unit test murni di `tests/unit/` menggunakan Bun. `bun run lint` menjalankan `tsc --noEmit` dan ESLint (TypeScript, React Hooks, dan aturan Firestore). `bun run build` memeriksa apakah seluruh aplikasi dapat dibundel oleh Vite. Semua pemeriksaan tersebut dijalankan oleh GitHub Actions.
 
 ### Pengujian aturan Firestore
 
@@ -145,7 +147,7 @@ Workflow CI berada di `.github/workflows/ci.yml` dan berjalan pada:
 - Push ke branch `main`.
 - Pull request menuju branch `main`.
 
-Pemeriksaan CI menggunakan `bun install --frozen-lockfile`, kemudian menjalankan `bun run lint` dan `bun run build`. Status pemeriksaan dapat dilihat pada tab **Actions** di GitHub.
+Pemeriksaan CI menggunakan `bun install --frozen-lockfile`, kemudian menjalankan unit test, `bun run lint`, integrasi aturan Firestore, dan `bun run build`. Status pemeriksaan dapat dilihat pada tab **Actions** di GitHub.
 
 ## Struktur penting
 

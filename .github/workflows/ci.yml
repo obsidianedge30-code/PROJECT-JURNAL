@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   validate:
-    name: Type-check and build
+    name: Lint, test, and build
     runs-on: ubuntu-latest
 
     steps:
@@ -30,7 +30,10 @@ jobs:
         run: bun run test
 
       - name: Type-check
-        run: bun run lint
+        run: bun run typecheck
+
+      - name: ESLint
+        run: bun run lint:eslint
 
       - name: Build application
         run: bun run build

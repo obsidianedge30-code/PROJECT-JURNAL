@@ -1,7 +1,7 @@
 {
-  "name": "react-example",
+  "name": "project-jurnal",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "tsx server.ts",
@@ -9,7 +9,9 @@
     "start": "node server.ts",
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit",
+    "typecheck": "tsc --noEmit",
+    "lint:eslint": "eslint .",
+    "lint": "tsc --noEmit && eslint .",
     "test": "bun test tests/unit",
     "test:firestore": "firebase emulators:exec --only firestore --project pai-smp-security-audit \"bun test tests/integration/firestore.rules.test.ts\""
   },
@@ -42,9 +44,12 @@
     "@types/react-dom": "^19.3.0",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
     "firebase-tools": "14.16.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.21.0",
-    "typescript": "^7.0.2"
-  }
+    "typescript": "~6.0.0",
+    "typescript-eslint": "^8.79.0"
+  },
+  "description": "Aplikasi jurnal mengajar, presensi, dan perangkat pembelajaran PAI untuk guru SMP."
 }

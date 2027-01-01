@@ -25,7 +25,7 @@ function formatMultilineHtml(raw: string): string {
     .join('');
 }
 
-function buildSingleModuleBodyHtml(
+export function buildSingleModuleBodyHtml(
   modul: ModulAjar,
   profile: TeacherProfile | null,
   book?: Textbook | null
@@ -222,7 +222,7 @@ function triggerWordDownload(filename: string, innerHtml: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function sanitizeFileSlug(text: string): string {
+export function sanitizeFileSlug(text: string): string {
   return (text || 'modul-ajar')
     .replace(/[^a-zA-Z0-9\s_-]/g, '')
     .trim()
