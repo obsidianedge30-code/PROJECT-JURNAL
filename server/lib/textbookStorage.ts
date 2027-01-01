@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 
-import path from 'node:path';
 
 
 
@@ -10,52 +9,17 @@ import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 
 
 
-import { DetectedFileKind, detectDocumentFormat, extractReadableTextByKind } from './document.ts';
+import { detectDocumentFormat, extractReadableTextByKind } from './document.ts';
 import { uploadAndWaitForGeminiPdf } from './parsing.ts';
-import { resolveSafeTextbookPath } from './contentCore.ts';
 import { AnalyzedTextbookResponse } from './lkpdEngine.ts';
 import { enrichTextbookWithLkpdsAndModuls } from './enrichment.ts';
 import { sanitizeAnalyzedBookResult } from './textbookSanitize.ts';
 import { TEXTBOOK_RESPONSE_SCHEMA } from './textbookSchema.ts';
 
-export interface StoredTextbookMeta {
-  fileName: string;
-  mimeType: string;
-  fileKind: DetectedFileKind;
-  extractedText?: string;
-}
+import { writeTextbookMeta } from './textbookMeta.ts';
+export { readTextbookMeta, resolveExistingTextbookFile, writeTextbookMeta, type StoredTextbookMeta } from './textbookMeta.ts';
 
-export const readTextbookMeta = (uid: string, bookId: string): StoredTextbookMeta | null => {
-  const metaPath = resolveSafeTextbookPath(uid, bookId, '.meta.json');
-  if (!metaPath || !fs.existsSync(metaPath)) return null;
-  try {
-    return JSON.parse(fs.readFileSync(metaPath, 'utf8')) as StoredTextbookMeta;
-  } catch {
-    return null;
-  }
-};
-
-export const writeTextbookMeta = (uid: string, bookId: string, meta: StoredTextbookMeta): void => {
-  const metaPath = resolveSafeTextbookPath(uid, bookId, '.meta.json');
-  if (!metaPath) return;
-  fs.mkdirSync(path.dirname(metaPath), { recursive: true });
-  fs.writeFileSync(metaPath, JSON.stringify(meta));
-};
-
-export const resolveExistingTextbookFile = (
-  uid: string,
-  bookId: string
-): { filePath: string; isLegacyPdf: boolean } | null => {
-  const binPath = resolveSafeTextbookPath(uid, bookId, '.bin');
-  if (binPath && fs.existsSync(binPath)) {
-    return { filePath: binPath, isLegacyPdf: false };
-  }
-  const legacyPdfPath = resolveSafeTextbookPath(uid, bookId, '.pdf');
-  if (legacyPdfPath && fs.existsSync(legacyPdfPath)) {
-    return { filePath: legacyPdfPath, isLegacyPdf: true };
-  }
-  return null;
-};
+import { buildTextbookPrompts } from './textbookPrompt.ts';
 
 export async function analyzeStoredTextbookDocument(params: {
   apiKey: string;
@@ -124,52 +88,9 @@ export async function analyzeStoredTextbookDocument(params: {
     });
   }
 
-  const lowerSubj = subjectHint.toLowerCase();
-  const isAlQuranOnly =
-    (lowerSubj.includes("al-qur'an") || lowerSubj.includes('al-quran') || lowerSubj.includes('alquran')) &&
-    !lowerSubj.includes('budi pekerti');
-
-  const outlineContext =
-    outlineTitles.length > 0
-      ? `\nDaftar Isi / Bookmark terdeteksi dari struktur dokumen (${numPages || '?'} halaman):\n${outlineTitles.slice(0, 100).join('\n')}\n`
-      : numPages
-        ? `\nTotal halaman dokumen: ${numPages} halaman.\n`
-        : '';
-
-  const basePromptText = `Anda adalah asisten penyusun perangkat ajar SMP di Indonesia yang sangat cermat dalam membaca keseluruhan Buku Ajar / Bahan Ajar / Silabus / Modul / Catatan Mengajar (baik berformat PDF, Word, Excel, PowerPoint, Teks, maupun Foto/Scan halaman buku).
-
-Tugas Anda:
-Baca SELURUH isi dokumen terlampir secara menyeluruh dan cermat dari awal sampai akhir (judul, daftar isi, peta konsep, KD/CP, indikator/tujuan pembelajaran, sub-materi, serta nomor halaman/slide jika ada), lalu ekstrak struktur kurikulum lengkap ke dalam JSON.
-
-Petunjuk konteks:
-- Nama file: "${fileName}"
-- Mata pelajaran dipilih: "${subjectHint}"
-- Perkiraan jenjang kelas: "${gradeHint === 'auto' ? 'deteksi otomatis dari dokumen (7, 8, atau 9)' : `Kelas ${gradeHint}`}"${outlineContext}
-
-Aturan wajib ekstraksi:
-1. Ekstrak SEMUA bab / unit / topik / modul pembelajaran yang ada dalam dokumen secara berurutan dari awal hingga akhir (maksimal 60 bab). Jangan melewatkan bab di pertengahan atau akhir dokumen.
-2. Tentukan semester ("Ganjil" untuk bab-bab semester 1, "Genap" untuk bab-bab semester 2).
-3. Untuk elementPai:
- ${
-   isAlQuranOnly
-     ? '- Karena mata pelajaran ini adalah Pendidikan Al-Qur\'an (bukan Budi Pekerti), SELALU isi elementPai dengan "Umum".'
-     : '- Pilih elementPai paling tepat dari: "Al-Qur\'an dan Hadis", "Akidah", "Akhlak", "Fikih", "Sejarah Peradaban Islam", atau "Umum" jika materi bukan PAI & Budi Pekerti.'
- }
-4. Untuk setiap bab/topik isi SEMUA kolom secara padat, cermat, dan TIDAK BOLEH kosong:
- - kdCode: nomor bab, nomor slide, atau kode KD/TP (mis. "Bab 1" atau "3.1 / 4.1")
- - topicTitle: judul materi pokok / bab yang lengkap
- - competencyBasic: rumusan Kompetensi Dasar (KD) atau Capaian Pembelajaran (CP) bab tersebut
- - indicators: daftar 2–5 poin Indikator Pencapaian Kompetensi (IPK) / Tujuan Pembelajaran bernomor, dipisah per baris (\\n)
- - subMaterials: ringkasan poin sub-bab materi ajar yang dibahas di bab tersebut, dipisah per baris (\\n)
- - pageRange: nomor halaman/slide awal-akhir materi (mis. "Hal. 1-24" atau "Slide 1-8")
- - allocationJp: perkiraan alokasi jam pelajaran (bilangan bulat 2 sampai 24)`;
-
-  const conciseRescuePrompt = `${basePromptText}
-
-INSTRUKSI RINGKAS (WAJIB): Dokumen ini cukup panjang. Tulis deskripsi setiap bab secara ringkas dan padat agar seluruh daftar bab selesai tanpa terpotong JSON:
-- Maksimal 25 bab utama yang paling representatif.
-- Setiap competencyBasic maksimal 1 kalimat singkat.
-- Setiap indicators dan subMaterials maksimal 2–3 baris pendek.`;
+  const { basePromptText, conciseRescuePrompt, isAlQuranOnly } = buildTextbookPrompts({
+    fileName, subjectHint, gradeHint, outlineTitles, numPages,
+  });
 
 
   const ai = new GoogleGenAI({
