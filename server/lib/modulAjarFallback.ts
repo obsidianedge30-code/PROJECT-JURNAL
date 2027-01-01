@@ -1,4 +1,4 @@
-import { ModulAjarDraftOutput, TextbookChapterOutput } from './lkpdEngine.ts';
+import { ModulAjarDraftOutput } from './lkpdEngine.ts';
 
 export const buildDeterministicModulAjarFallback = (
   chapter: {
