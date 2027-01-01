@@ -5,6 +5,7 @@ import { GapAlertsPanel } from './class-analytics/GapAlertsPanel';
 import { MetricCards } from './class-analytics/MetricCards';
 import { SubjectFilterBar } from './class-analytics/SubjectFilterBar';
 import { useClassAnalyticsData } from './class-analytics/useClassAnalyticsData';
+import { useAbsenceAnalytics } from './class-analytics/useAbsenceAnalytics';
 import { type Assessment, type AttendanceSession, type ClassRoom, type CurriculumItem, type Student, type TeacherProfile, type TeachingJournal, type WorkspaceTab } from '../types/pai';
 
 interface ClassAnalyticsViewProps {
@@ -42,6 +43,19 @@ export function ClassAnalyticsView({
   const activeSubject = subjects.includes(selectedSubject) ? selectedSubject : subjects[0];
   const kktp = profile?.kktp ?? 75;
 
+  const analyticsData = useClassAnalyticsData({
+    activeSubject,
+    assessments,
+    classes,
+    journals,
+    kktp,
+    selectedClassId,
+    sessions,
+    students,
+    subjects,
+    uid,
+  });
+
   const {
     absenceClassFilter,
     absenceFilter,
@@ -63,18 +77,11 @@ export function ClassAnalyticsView({
     setActiveClassId,
     setViewScope,
     viewScope,
-  } = useClassAnalyticsData({
-    activeSubject,
-    assessments,
-    classes,
-    journals,
-    kktp,
-    selectedClassId,
-    sessions,
-    students,
-    subjects,
-    uid,
-  });
+} = {
+    ...analyticsData,
+    ...useAbsenceAnalytics({ activeSubject, classAnalyticsList: analyticsData.classAnalyticsList }),
+  };
+
 
   return (
     <div className="space-y-6">
