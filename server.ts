@@ -13,6 +13,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { firebaseApp, PORT } from './server/config';
 import { registerKaldikRoutes } from './server/routes/kaldik';
 import { registerTextbookRoutes } from './server/routes/textbooks';
+import { registerTextbookAnalysisRoutes } from './server/routes/textbookAnalysis';
 import { registerLkpdRoutes } from './server/routes/lkpd';
 import { registerModulAjarRoutes } from './server/routes/modulAjar';
 import { registerExamGraderRoutes } from './server/routes/examGrader';
@@ -30,6 +31,7 @@ async function startServer(): Promise<void> {
 
   registerKaldikRoutes(app);
   registerTextbookRoutes(app);
+  registerTextbookAnalysisRoutes(app);
   registerLkpdRoutes(app);
   registerModulAjarRoutes(app);
   registerExamGraderRoutes(app);
