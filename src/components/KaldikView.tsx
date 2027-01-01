@@ -1,20 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { auth } from '../lib/firebase';
-import {
-  deleteKaldikEvent,
-  deleteKaldikEventsByYear,
-  saveKaldikEvent,
-  saveKaldikEventsBulk,
-} from '../lib/firestoreService';
-import {
-  CATEGORY_PRIORITY,
-  INDONESIAN_MONTHS,
-  csvCell,
-  fileToBase64,
-  parseAcademicYears,
-  toIsoDate,
-  type ParsedPreviewState,
-} from './kaldik/kaldikHelpers';
+import { CATEGORY_PRIORITY, INDONESIAN_MONTHS, parseAcademicYears, toIsoDate } from './kaldik/kaldikHelpers';
 import { KaldikCalendarViews } from './kaldik/KaldikCalendarViews';
 import { KaldikEventForm } from './kaldik/KaldikEventForm';
 import { KaldikHeader } from './kaldik/KaldikHeader';
@@ -22,12 +7,10 @@ import { KaldikPreviewEditor } from './kaldik/KaldikPreviewEditor';
 import { KaldikSelectedDay } from './kaldik/KaldikSelectedDay';
 import { KaldikSummaryBar } from './kaldik/KaldikSummaryBar';
 import { KaldikUploadPanel } from './kaldik/KaldikUploadPanel';
-import { extractPdfMetadataAndText } from '../lib/pdfClient';
-import {
-  type KaldikCategory,
-  type KaldikEvent,
-  type TeacherProfile,
-} from '../types/pai';
+import { useKaldikEventActions } from './kaldik/useKaldikEventActions';
+import { useKaldikEventForm } from './kaldik/useKaldikEventForm';
+import { useKaldikImport } from './kaldik/useKaldikImport';
+import { type KaldikEvent, type TeacherProfile } from '../types/pai';
 
 interface KaldikViewProps {
   uid: string;
@@ -63,31 +46,10 @@ export function KaldikView({
 
   // Upload & Parse State
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [dragActive, setDragActive] = useState(false);
-  const [parsingFile, setParsingFile] = useState(false);
-  const [parsingFileName, setParsingFileName] = useState('');
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [preview, setPreview] = useState<ParsedPreviewState | null>(null);
-  const [replaceExistingOnSave, setReplaceExistingOnSave] = useState(true);
-  const [savingBulk, setSavingBulk] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
 
   // Manual Form State
-  const [showForm, setShowForm] = useState(false);
-  const [editing, setEditing] = useState<KaldikEvent | null>(null);
-  const [formTitle, setFormTitle] = useState('');
-  const [formStartDate, setFormStartDate] = useState('');
-  const [formEndDate, setFormEndDate] = useState('');
-  const [formCategory, setFormCategory] = useState<KaldikCategory>('Kegiatan Sekolah');
-  const [formSemester, setFormSemester] = useState<'Ganjil' | 'Genap'>('Ganjil');
-  const [formAcademicYear, setFormAcademicYear] = useState(defaultYear);
-  const [formNotes, setFormNotes] = useState('');
-  const [savingSingle, setSavingSingle] = useState(false);
 
   // Delete locks & confirm
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [confirmClearYear, setConfirmClearYear] = useState(false);
-  const [clearingYear, setClearingYear] = useState(false);
 
   const yearEvents = useMemo(() => {
     return kaldikEvents.filter((ev) => ev.academicYear === selectedYear);
@@ -222,253 +184,56 @@ export function KaldikView({
     return eventsByDate.get(selectedDate) || [];
   }, [selectedDate, eventsByDate]);
 
-  const handleFileSelected = async (file: File | undefined) => {
-    if (!file) return;
-    setParseError(null);
-    setFeedback(null);
+  const {
+    dragActive,
+    feedback,
+    handleFileSelected,
+    handleSaveParsedPreview,
+    parseError,
+    parsingFile,
+    parsingFileName,
+    preview,
+    replaceExistingOnSave,
+    savingBulk,
+    setDragActive,
+    setFeedback,
+    setPreview,
+    setReplaceExistingOnSave,
+  } = useKaldikImport({ fileInputRef, onRefreshAll, selectedYear, setSelectedYear, uid });
 
-    if (file.size > 18 * 1024 * 1024) {
-      setParseError('Ukuran file maksimal 18 MB.');
-      return;
-    }
+  const {
+    editing,
+    formAcademicYear,
+    formCategory,
+    formEndDate,
+    formNotes,
+    formSemester,
+    formStartDate,
+    formTitle,
+    handleSaveSingle,
+    openEditForm,
+    openNewForm,
+    savingSingle,
+    setFormAcademicYear,
+    setFormCategory,
+    setFormEndDate,
+    setFormNotes,
+    setFormSemester,
+    setFormStartDate,
+    setFormTitle,
+    setShowForm,
+    showForm,
+  } = useKaldikEventForm({ defaultYear, onRefreshAll, selectedYear, setFeedback, uid });
 
-    const currentUser = auth.currentUser;
-    if (!currentUser) {
-      setParseError('Sesi masuk tidak ditemukan. Silakan muat ulang halaman.');
-      return;
-    }
-
-    setParsingFile(true);
-    setParsingFileName(file.name);
-    try {
-      let extractedTextFallback = '';
-      let extractedPageImages: Array<{ pageNum: number; base64Jpeg: string }> = [];
-      const isPdfFile =
-        file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-      if (isPdfFile) {
-        const pdfMeta = await extractPdfMetadataAndText(file, 100000, 14);
-        extractedTextFallback = pdfMeta.extractedText;
-        extractedPageImages = pdfMeta.pageImages;
-      }
-
-      const token = await currentUser.getIdToken();
-      const dataBase64 = await fileToBase64(file);
-
-      const response = await fetch('/api/kaldik/parse', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          fileName: file.name,
-          mimeType: file.type || '',
-          dataBase64,
-          academicYearHint: selectedYear,
-          extractedTextFallback,
-          extractedPageImages,
-        }),
-      });
-
-      const rawText = await response.text();
-      let payload: {
-        error?: string;
-        academicYear?: string;
-        sourceTitle?: string;
-        summary?: string;
-        events?: Array<{
-          title: string;
-          startDate: string;
-          endDate: string;
-          category: KaldikCategory;
-          semester: 'Ganjil' | 'Genap';
-          notes?: string;
-        }>;
-      } = {};
-      try {
-        payload = rawText ? (JSON.parse(rawText) as typeof payload) : {};
-      } catch {
-        throw new Error(
-          response.status === 504
-            ? 'Waktu pembacaan file Kaldik habis. Coba unggah ulang atau gunakan gambar/PDF yang lebih ringkas.'
-            : 'Respons server pembaca Kaldik tidak dapat dibaca.'
-        );
-      }
-
-      if (!response.ok) {
-        throw new Error(payload.error || 'Gagal membaca dokumen Kaldik.');
-      }
-
-      const rawEvents = payload.events || [];
-      setPreview({
-        academicYear: payload.academicYear || selectedYear,
-        sourceTitle: payload.sourceTitle || file.name,
-        summary: payload.summary || '',
-        fileName: file.name,
-        events: rawEvents.map((ev, idx) => ({
-          localId: `${Date.now()}_${idx}`,
-          title: ev.title,
-          startDate: ev.startDate,
-          endDate: ev.endDate || ev.startDate,
-          category: ev.category,
-          semester: ev.semester,
-          notes: ev.notes || '',
-        })),
-      });
-    } catch (err) {
-      setParseError(
-        err instanceof Error ? err.message : 'Terjadi kendala saat membaca file kalender pendidikan.'
-      );
-    } finally {
-      setParsingFile(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
-    }
-  };
-
-  const handleSaveParsedPreview = async () => {
-    if (!preview || preview.events.length === 0) return;
-    setSavingBulk(true);
-    setParseError(null);
-    setFeedback(null);
-    try {
-      const targetYear = preview.academicYear.trim() || selectedYear;
-      const itemsToSave = preview.events
-        .filter((ev) => ev.title.trim() && /^\d{4}-\d{2}-\d{2}$/.test(ev.startDate))
-        .map((ev) => ({
-          academicYear: targetYear,
-          semester: ev.semester,
-          title: ev.title.trim(),
-          startDate: ev.startDate,
-          endDate: ev.endDate >= ev.startDate ? ev.endDate : ev.startDate,
-          category: ev.category,
-          notes: ev.notes.trim(),
-          sourceFile: preview.fileName,
-        }));
-
-      await saveKaldikEventsBulk(
-        uid,
-        itemsToSave,
-        replaceExistingOnSave ? targetYear : undefined
-      );
-      await onRefreshAll();
-      setSelectedYear(targetYear);
-      setPreview(null);
-      setFeedback(
-        `${itemsToSave.length} agenda Kalender Pendidikan dari "${preview.fileName}" berhasil disimpan dan ditampilkan di kalender.`
-      );
-    } catch (err) {
-      setParseError(
-        err instanceof Error ? err.message : 'Gagal menyimpan hasil Kaldik ke database.'
-      );
-    } finally {
-      setSavingBulk(false);
-    }
-  };
-
-  const openNewForm = (presetDate?: string) => {
-    const fallbackDate = presetDate || `${parseAcademicYears(selectedYear).startYear}-07-13`;
-    const month = Number(fallbackDate.slice(5, 7));
-    setEditing(null);
-    setFormTitle('');
-    setFormStartDate(fallbackDate);
-    setFormEndDate(fallbackDate);
-    setFormCategory('Kegiatan Sekolah');
-    setFormSemester(month >= 7 ? 'Ganjil' : 'Genap');
-    setFormAcademicYear(selectedYear);
-    setFormNotes('');
-    setShowForm(true);
-  };
-
-  const openEditForm = (ev: KaldikEvent) => {
-    setEditing(ev);
-    setFormTitle(ev.title);
-    setFormStartDate(ev.startDate);
-    setFormEndDate(ev.endDate);
-    setFormCategory(ev.category);
-    setFormSemester(ev.semester);
-    setFormAcademicYear(ev.academicYear);
-    setFormNotes(ev.notes || '');
-    setShowForm(true);
-  };
-
-  const handleSaveSingle = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formTitle.trim() || !formStartDate) return;
-    setSavingSingle(true);
-    setFeedback(null);
-    try {
-      const end = formEndDate && formEndDate >= formStartDate ? formEndDate : formStartDate;
-      await saveKaldikEvent(
-        uid,
-        {
-          academicYear: formAcademicYear.trim() || selectedYear,
-          semester: formSemester,
-          title: formTitle.trim(),
-          startDate: formStartDate,
-          endDate: end,
-          category: formCategory,
-          notes: formNotes.trim(),
-          sourceFile: editing?.sourceFile || 'Input Manual',
-        },
-        editing?.id
-      );
-      await onRefreshAll();
-      setShowForm(false);
-      setFeedback(editing ? 'Agenda Kaldik berhasil diperbarui.' : 'Agenda Kaldik baru berhasil ditambahkan.');
-    } finally {
-      setSavingSingle(false);
-    }
-  };
-
-  const handleDeleteSingle = async (id: string) => {
-    if (deletingId) return;
-    setDeletingId(id);
-    try {
-      await deleteKaldikEvent(id);
-      await onRefreshAll();
-    } finally {
-      setDeletingId(null);
-    }
-  };
-
-  const handleClearYear = async () => {
-    setClearingYear(true);
-    setFeedback(null);
-    try {
-      await deleteKaldikEventsByYear(uid, selectedYear);
-      await onRefreshAll();
-      setConfirmClearYear(false);
-      setFeedback(`Seluruh data Kalender Pendidikan tahun ajaran ${selectedYear} telah dihapus.`);
-    } finally {
-      setClearingYear(false);
-    }
-  };
-
-  const handleExportCsv = () => {
-    const header = ['Tahun Ajaran', 'Semester', 'Tanggal Mulai', 'Tanggal Selesai', 'Kategori', 'Agenda / Kegiatan', 'Keterangan', 'Sumber'];
-    const lines = filteredEvents.map((ev) =>
-      [
-        csvCell(ev.academicYear),
-        csvCell(ev.semester),
-        csvCell(ev.startDate),
-        csvCell(ev.endDate),
-        csvCell(ev.category),
-        csvCell(ev.title),
-        csvCell(ev.notes || ''),
-        csvCell(ev.sourceFile || ''),
-      ].join(',')
-    );
-    const csvContent = `\uFEFF${[header.join(','), ...lines].join('\n')}`;
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `Kaldik_${selectedYear.replace('/', '-')}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const {
+    clearingYear,
+    confirmClearYear,
+    deletingId,
+    handleClearYear,
+    handleDeleteSingle,
+    handleExportCsv,
+    setConfirmClearYear,
+  } = useKaldikEventActions({ filteredEvents, onRefreshAll, selectedYear, setFeedback, uid });
 
   return (
     <div className="space-y-6">
