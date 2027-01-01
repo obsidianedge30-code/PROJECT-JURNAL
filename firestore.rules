@@ -63,15 +63,34 @@ service cloud.firestore {
     }
 
     function ownsSession(sessionId) {
-      return isValidId(sessionId);
+      return isValidId(sessionId) &&
+        exists(/databases/$(database)/documents/attendanceSessions/$(sessionId)) &&
+        get(/databases/$(database)/documents/attendanceSessions/$(sessionId)).data.ownerId == request.auth.uid;
     }
 
     function ownsAssessment(assessmentId) {
-      return isValidId(assessmentId);
+      return isValidId(assessmentId) &&
+        exists(/databases/$(database)/documents/assessments/$(assessmentId)) &&
+        get(/databases/$(database)/documents/assessments/$(assessmentId)).data.ownerId == request.auth.uid;
     }
 
     function ownsStudent(studentId) {
-      return isValidId(studentId);
+      return isValidId(studentId) &&
+        exists(/databases/$(database)/documents/students/$(studentId)) &&
+        get(/databases/$(database)/documents/students/$(studentId)).data.ownerId == request.auth.uid;
+    }
+
+    // --- Relational Consistency (parent classId must match child classId) ---
+    function sessionMatchesClass(sessionId, classId) {
+      return get(/databases/$(database)/documents/attendanceSessions/$(sessionId)).data.classId == classId;
+    }
+
+    function assessmentMatchesClass(assessmentId, classId) {
+      return get(/databases/$(database)/documents/assessments/$(assessmentId)).data.classId == classId;
+    }
+
+    function studentMatchesClass(studentId, classId) {
+      return get(/databases/$(database)/documents/students/$(studentId)).data.classId == classId;
     }
 
     // --- Validation Blueprints ---
@@ -530,9 +549,15 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         ownsClass(incoming().classId) &&
         ownsSession(incoming().sessionId) &&
-        ownsStudent(incoming().studentId);
+        ownsStudent(incoming().studentId) &&
+        sessionMatchesClass(incoming().sessionId, incoming().classId) &&
+        studentMatchesClass(incoming().studentId, incoming().classId);
       allow update: if isOwnerResource() && isValidId(entryId) &&
         incoming().updatedAt == request.time &&
+        (!('classId' in incoming()) || incoming().classId == existing().classId) &&
+        (!('sessionId' in incoming()) || incoming().sessionId == existing().sessionId) &&
+        (!('studentId' in incoming()) || incoming().studentId == existing().studentId) &&
+        (!('createdAt' in incoming()) || incoming().createdAt == existing().createdAt) &&
         (!('studentName' in incoming()) || (incoming().studentName is string && incoming().studentName.size() >= 1 && incoming().studentName.size() <= 120)) &&
         (!('status' in incoming()) || (incoming().status in ['H', 'S', 'I', 'A'])) &&
         (!('note' in incoming()) || (incoming().note is string && incoming().note.size() <= 200));
@@ -568,9 +593,15 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         ownsClass(incoming().classId) &&
         ownsAssessment(incoming().assessmentId) &&
-        ownsStudent(incoming().studentId);
+        ownsStudent(incoming().studentId) &&
+        assessmentMatchesClass(incoming().assessmentId, incoming().classId) &&
+        studentMatchesClass(incoming().studentId, incoming().classId);
       allow update: if isOwnerResource() && isValidId(gradeId) &&
         incoming().updatedAt == request.time &&
+        (!('classId' in incoming()) || incoming().classId == existing().classId) &&
+        (!('assessmentId' in incoming()) || incoming().assessmentId == existing().assessmentId) &&
+        (!('studentId' in incoming()) || incoming().studentId == existing().studentId) &&
+        (!('createdAt' in incoming()) || incoming().createdAt == existing().createdAt) &&
         (!('score' in incoming()) || (incoming().score is number && incoming().score >= 0 && incoming().score <= 100)) &&
         (!('note' in incoming()) || (incoming().note is string && incoming().note.size() <= 200));
       allow delete: if isValidId(gradeId) && isOwnerResource();
