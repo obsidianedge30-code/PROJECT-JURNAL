@@ -1,5 +1,3 @@
-import { GenerateModulModal } from './modul-ajar/GenerateModulModal';
-import { ModulEditorModal } from './modul-ajar/ModulEditorModal';
 import { useModulEditor } from './modul-ajar/useModulEditor';
 import { useModulGeneration } from './modul-ajar/useModulGeneration';
 import { MissingModulsBanner } from './modul-ajar/MissingModulsBanner';
@@ -26,6 +24,7 @@ interface ModulAjarViewProps {
 }
 
 
+import { ModulModals } from './modul-ajar/ModulModals';
 export function ModulAjarView({
   uid,
   profile,
@@ -46,50 +45,40 @@ export function ModulAjarView({
 
 
 
-  const {
-    activeModul,
-    booksMissingModuls,
-    confirmDeleteId,
-    deletingId,
-    feedback,
-    filterBookId,
-    filterGrade,
-    filterSemester,
-    filterSubject,
-    filteredModuls,
-    filteredPickerChapters,
-    handleDelete,
-    pickerSearch,
-    searchQuery,
-    setConfirmDeleteId,
-    setFeedback,
-    setFilterBookId,
-    setFilterGrade,
-    setFilterSemester,
-    setFilterSubject,
-    setPickerSearch,
-    setSearchQuery,
-    setSelectedId,
-    setShowPickerModal,
-    showPickerModal,
-    textbookById,
-  } = useModulLibrary({
+const library = useModulLibrary({
     curriculumItems,
     initialFilterBookId,
     initialSelectedModulId,
     modulAjars,
     onRefreshAll,
     textbooks,
-  });
+});
+const {
+  activeModul,
+  booksMissingModuls,
+  confirmDeleteId,
+  deletingId,
+  feedback,
+  filterBookId,
+  filterGrade,
+  filterSemester,
+  filterSubject,
+  filteredModuls,
+  handleDelete,
+  searchQuery,
+  setConfirmDeleteId,
+  setFeedback,
+  setFilterBookId,
+  setFilterGrade,
+  setFilterSemester,
+  setFilterSubject,
+  setSearchQuery,
+  setSelectedId,
+  setShowPickerModal,
+  textbookById,
+} = library;
 
-  const {
-    generatingBookId,
-    generatingForId,
-    handleGenerateAllForBook,
-    handleGenerateFromCurriculum,
-    handleRegenerateActive,
-    regenerating,
-  } = useModulGeneration({
+const generation = useModulGeneration({
     activeModul,
     curriculumItems,
     onRefreshAll,
@@ -99,63 +88,15 @@ export function ModulAjarView({
     setShowPickerModal,
     textbookById,
     uid,
-  });
+});
+const {
+  generatingBookId,
+  handleGenerateAllForBook,
+  handleRegenerateActive,
+  regenerating,
+} = generation;
 
-  const {
-    editingModul,
-    formAsesmen,
-    formBahanBacaan,
-    formCp,
-    formDaftarPustaka,
-    formElement,
-    formGlosarium,
-    formGrade,
-    formJp,
-    formKdCode,
-    formKegiatan,
-    formKompetensiAwal,
-    formMeetings,
-    formModuleTitle,
-    formPemahaman,
-    formPemantik,
-    formPengayaan,
-    formProfilPelajar,
-    formRefleksi,
-    formSaranaPrasarana,
-    formSemester,
-    formSubject,
-    formTujuan,
-    formTopicTitle,
-    handleSaveEditor,
-    openEditModal,
-    openManualCreate,
-    saving,
-    setFormAsesmen,
-    setFormBahanBacaan,
-    setFormCp,
-    setFormDaftarPustaka,
-    setFormElement,
-    setFormGlosarium,
-    setFormGrade,
-    setFormJp,
-    setFormKdCode,
-    setFormKegiatan,
-    setFormKompetensiAwal,
-    setFormMeetings,
-    setFormModuleTitle,
-    setFormPemahaman,
-    setFormPemantik,
-    setFormPengayaan,
-    setFormProfilPelajar,
-    setFormRefleksi,
-    setFormSaranaPrasarana,
-    setFormSemester,
-    setFormSubject,
-    setFormTujuan,
-    setFormTopicTitle,
-    setShowEditor,
-    showEditor,
-  } = useModulEditor({
+const editor = useModulEditor({
     filterGrade,
     filterSemester,
     filterSubject,
@@ -165,7 +106,11 @@ export function ModulAjarView({
     setSelectedId,
     subjects,
     uid,
-  });
+});
+const {
+  openEditModal,
+  openManualCreate,
+} = editor;
 
 
   const activeBook = activeModul?.bookId ? textbookById.get(activeModul.bookId) : undefined;
@@ -244,75 +189,13 @@ export function ModulAjarView({
         textbookById={textbookById}
       />
 
-      {/* Modal: Generate from Curriculum / Book */}
-      {showPickerModal && (
-        <GenerateModulModal
-          filteredPickerChapters={filteredPickerChapters}
-          generatingForId={generatingForId}
-          handleGenerateFromCurriculum={handleGenerateFromCurriculum}
-          pickerSearch={pickerSearch}
-          setPickerSearch={setPickerSearch}
-          setShowPickerModal={setShowPickerModal}
-          textbookById={textbookById}
-        />
-      )}
-
-      {/* Modal: Manual Create / Full Edit */}
-      {showEditor && (
-        <ModulEditorModal
-          editingModul={editingModul}
-          formAsesmen={formAsesmen}
-          formBahanBacaan={formBahanBacaan}
-          formCp={formCp}
-          formDaftarPustaka={formDaftarPustaka}
-          formElement={formElement}
-          formGlosarium={formGlosarium}
-          formGrade={formGrade}
-          formJp={formJp}
-          formKdCode={formKdCode}
-          formKegiatan={formKegiatan}
-          formKompetensiAwal={formKompetensiAwal}
-          formMeetings={formMeetings}
-          formModuleTitle={formModuleTitle}
-          formPemahaman={formPemahaman}
-          formPemantik={formPemantik}
-          formPengayaan={formPengayaan}
-          formProfilPelajar={formProfilPelajar}
-          formRefleksi={formRefleksi}
-          formSaranaPrasarana={formSaranaPrasarana}
-          formSemester={formSemester}
-          formSubject={formSubject}
-          formTopicTitle={formTopicTitle}
-          formTujuan={formTujuan}
-          handleSaveEditor={handleSaveEditor}
-          saving={saving}
-          setFormAsesmen={setFormAsesmen}
-          setFormBahanBacaan={setFormBahanBacaan}
-          setFormCp={setFormCp}
-          setFormDaftarPustaka={setFormDaftarPustaka}
-          setFormElement={setFormElement}
-          setFormGlosarium={setFormGlosarium}
-          setFormGrade={setFormGrade}
-          setFormJp={setFormJp}
-          setFormKdCode={setFormKdCode}
-          setFormKegiatan={setFormKegiatan}
-          setFormKompetensiAwal={setFormKompetensiAwal}
-          setFormMeetings={setFormMeetings}
-          setFormModuleTitle={setFormModuleTitle}
-          setFormPemahaman={setFormPemahaman}
-          setFormPemantik={setFormPemantik}
-          setFormPengayaan={setFormPengayaan}
-          setFormProfilPelajar={setFormProfilPelajar}
-          setFormRefleksi={setFormRefleksi}
-          setFormSaranaPrasarana={setFormSaranaPrasarana}
-          setFormSemester={setFormSemester}
-          setFormSubject={setFormSubject}
-          setFormTopicTitle={setFormTopicTitle}
-          setFormTujuan={setFormTujuan}
-          setShowEditor={setShowEditor}
-          subjects={subjects}
-        />
-      )}
+      <ModulModals
+        generation={generation}
+        editor={editor}
+        textbookById={textbookById}
+        library={library}
+        subjects={subjects}
+      />
     </div>
   );
 }
