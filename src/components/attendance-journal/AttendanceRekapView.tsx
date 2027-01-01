@@ -2,12 +2,36 @@ import { Download } from 'lucide-react';
 import type { SubjectTheme } from '../../lib/subjectTheme';
 import type { AttendanceSession, ClassRoom, Student } from '../../types/pai';
 
+const MONTH_NAMES = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+function monthLabel(ym: string): string {
+  const [y, m] = ym.split('-');
+  const name = MONTH_NAMES[(Number(m) || 1) - 1];
+  return name ? `${name} ${y}` : ym;
+}
+
 interface RekapProps {
   activeClass: ClassRoom;
   activeSubject: string;
   classSessions: AttendanceSession[];
   handleExportRekapCsv: () => void;
   loadingRekap: boolean;
+  onSelectRekapMonth: (month: string) => void;
+  rekapMonth: string;
+  rekapMonths: string[];
   rekapRows: { idx: number; student: Student; h: number; s: number; i: number; a: number; total: number; pct: number }[];
   subjectTheme: SubjectTheme;
 }
@@ -18,6 +42,9 @@ export function AttendanceRekapView({
   classSessions,
   handleExportRekapCsv,
   loadingRekap,
+  onSelectRekapMonth,
+  rekapMonth,
+  rekapMonths,
   rekapRows,
   subjectTheme,
 }: RekapProps) {
@@ -34,14 +61,29 @@ export function AttendanceRekapView({
             Berdasarkan {classSessions.length} pertemuan tercatat
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleExportRekapCsv}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Unduh CSV Rekap</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <select
+            value={rekapMonth}
+            onChange={(e) => onSelectRekapMonth(e.target.value)}
+            aria-label="Filter bulan rekap"
+            className="px-3 py-2 text-xs font-medium border border-slate-300 rounded-lg bg-white text-slate-700"
+          >
+            <option value="ALL">Semua Bulan</option>
+            {rekapMonths.map((month) => (
+              <option key={month} value={month}>
+                {monthLabel(month)}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleExportRekapCsv}
+            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg whitespace-nowrap"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Unduh CSV Rekap</span>
+          </button>
+        </div>
       </div>
 
       {loadingRekap ? (
