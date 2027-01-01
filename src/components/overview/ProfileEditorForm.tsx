@@ -1,4 +1,3 @@
-import { getSubjectTheme } from '../../lib/subjectTheme';
 import type { Dispatch, FormEvent, SetStateAction } from 'react';
 
 interface ProfileEditorFormProps {
@@ -20,6 +19,9 @@ interface ProfileEditorFormProps {
   setSubjectsDraft: Dispatch<SetStateAction<string[]>>;
   subjectsDraft: string[];
 }
+
+import { ProfileIdentityFields } from './ProfileIdentityFields';
+import { ProfileSubjectsEditor } from './ProfileSubjectsEditor';
 
 export function ProfileEditorForm({
   academicYear,
@@ -63,152 +65,25 @@ export function ProfileEditorForm({
         </button>
       </div>
 
-      <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">
-            Nama Lengkap &amp; Gelar *
-          </label>
-          <input
-            type="text"
-            required
-            maxLength={120}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Contoh: Muhammad Akbar, S.Pd.I."
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">
-            NIP / NUPTK (Opsional)
-          </label>
-          <input
-            type="text"
-            maxLength={40}
-            value={nip}
-            onChange={(e) => setNip(e.target.value)}
-            placeholder="Contoh: 198905122022211004"
-            className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">
-            Nama Sekolah SMP *
-          </label>
-          <input
-            type="text"
-            required
-            maxLength={160}
-            value={schoolName}
-            onChange={(e) => setSchoolName(e.target.value)}
-            placeholder="Contoh: SMP Negeri 1 Bandung"
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">
-            Tahun Ajaran
-          </label>
-          <input
-            type="text"
-            required
-            maxLength={20}
-            value={academicYear}
-            onChange={(e) => setAcademicYear(e.target.value)}
-            placeholder="2026/2027"
-            className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">
-            Semester Aktif
-          </label>
-          <select
-            value={semester}
-            onChange={(e) => setSemester(e.target.value as 'Ganjil' | 'Genap')}
-            className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          >
-            <option value="Ganjil">Ganjil</option>
-            <option value="Genap">Genap</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-700 mb-1.5">
-            KKTP / Batas Ketuntasan (0–100)
-          </label>
-          <input
-            type="number"
-            min={0}
-            max={100}
-            required
-            value={kktp}
-            onChange={(e) => setKktp(e.target.value)}
-            className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
-          />
-        </div>
-      </div>
+      <ProfileIdentityFields
+        academicYear={academicYear}
+        kktp={kktp}
+        name={name}
+        nip={nip}
+        schoolName={schoolName}
+        semester={semester}
+        setAcademicYear={setAcademicYear}
+        setKktp={setKktp}
+        setName={setName}
+        setNip={setNip}
+        setSchoolName={setSchoolName}
+        setSemester={setSemester}
+      />
 
-      <div className="border-t border-slate-100 pt-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <label className="block text-xs font-medium text-slate-700">
-              Mata Pelajaran yang Diampu *
-            </label>
-            <p className="text-xs text-slate-500">
-              Setiap mata pelajaran memiliki pemisahan di Jadwal, Absensi, Daftar Nilai, dan Jurnal Mengajar.
-            </p>
-          </div>
-          {subjectsDraft.length < 10 && (
-            <button
-              type="button"
-              onClick={() => setSubjectsDraft((prev) => [...prev, ''])}
-              className="px-3 py-1.5 text-xs font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors whitespace-nowrap"
-            >
-              + Tambah Mapel
-            </button>
-          )}
-        </div>
-        <div className="grid sm:grid-cols-2 gap-3">
-          {subjectsDraft.map((subj, idx) => {
-            const theme = getSubjectTheme(subj, subjectsDraft);
-            return (
-              <div key={idx} className="flex items-center gap-2">
-                <span
-                  className={`w-2.5 h-2.5 rounded-xs shrink-0 ${theme.swatchBg}`}
-                  aria-hidden="true"
-                />
-                <span className="text-xs font-mono text-slate-500 w-4 text-right tabular-nums">
-                  {idx + 1}.
-                </span>
-                <input
-                  type="text"
-                  required
-                  maxLength={100}
-                  value={subj}
-                  onChange={(e) =>
-                    setSubjectsDraft((prev) =>
-                      prev.map((item, i) => (i === idx ? e.target.value : item))
-                    )
-                  }
-                  placeholder="Nama mata pelajaran"
-                  className={`flex-1 px-3 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 ${theme.borderTint} ${theme.surfaceTint}`}
-                />
-                {subjectsDraft.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setSubjectsDraft((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="px-2.5 py-2 text-xs text-slate-500 hover:text-rose-600"
-                  >
-                    Hapus
-                  </button>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <ProfileSubjectsEditor
+        setSubjectsDraft={setSubjectsDraft}
+        subjectsDraft={subjectsDraft}
+      />
 
       <div className="flex items-center justify-end gap-3 pt-2">
         <button
