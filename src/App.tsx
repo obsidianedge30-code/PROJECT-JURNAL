@@ -10,7 +10,6 @@ import {
   ClipboardList,
   Compass,
   FileCheck2,
-  FileText,
   GraduationCap,
   Layers,
   Library,
@@ -217,7 +216,7 @@ export default function App() {
     if (authReady && user) {
       void refreshWorkspace();
     }
-  }, [authReady, user?.uid, refreshWorkspace]);
+  }, [authReady, user, refreshWorkspace]);
 
   const teacherSubjects =
     profile?.subjects && profile.subjects.length > 0 ? profile.subjects : DEFAULT_SUBJECTS;

@@ -1,14 +1,14 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import zlib from 'node:zlib';
-import dotenv from 'dotenv';
-import express, { type NextFunction, type Request, type Response } from 'express';
-import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth } from 'firebase-admin/auth';
-import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import heicConvert from 'heic-convert';
-import mammoth from 'mammoth';
+
+
+
+
+
+import express, { type Request, type Response } from 'express';
+
+
+import { GoogleGenAI } from '@google/genai';
+
+
 
 import { ALLOWED_PAI_ELEMENTS, verifyBearerUid } from '../lib/contentCore.ts';
 import { ModulAjarDraftOutput, TextbookChapterOutput } from '../lib/lkpdEngine.ts';

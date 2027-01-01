@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, Download, FileText, Pencil, Plus, Printer, Sparkles, Trash2 } from 'lucide-react';
+import { BookOpen, Check, Download, Pencil, Plus, Printer, Sparkles, Trash2 } from 'lucide-react';
 import { downloadCsv } from '../lib/csvExport';
 import { deleteJournal, saveJournal } from '../lib/firestoreService';
 import { getSubjectTheme } from '../lib/subjectTheme';
@@ -169,6 +169,7 @@ export function JournalView({
     presetTopic,
     presetLearningObjective,
     presetFollowUp,
+    onClearPreset,
   ]);
 
   const filteredJournals = useMemo(() => {

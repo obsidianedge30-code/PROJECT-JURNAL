@@ -9,11 +9,8 @@ import {
   ChevronRight,
   Clock,
   Download,
-  FileSpreadsheet,
   FileText,
   GraduationCap,
-  Sparkles,
-  TrendingUp,
   Users,
 } from 'lucide-react';
 import { downloadCsv } from '../lib/csvExport';
@@ -59,7 +56,6 @@ export function ClassAnalyticsView({
   sessions,
   assessments,
   journals,
-  curriculumItems,
   selectedSubject,
   selectedClassId,
   onSelectSubject,
@@ -67,7 +63,6 @@ export function ClassAnalyticsView({
   onNavigateTab,
 }: ClassAnalyticsViewProps) {
   const activeSubject = subjects.includes(selectedSubject) ? selectedSubject : subjects[0];
-  const subjectTheme = getSubjectTheme(activeSubject, subjects);
   const kktp = profile?.kktp ?? 75;
 
   const [viewScope, setViewScope] = useState<'semua' | 'perkelas'>('semua');

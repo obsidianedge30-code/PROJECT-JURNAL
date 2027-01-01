@@ -22,7 +22,6 @@ export async function runSecurityRulesAudit() {
   });
 
   const teacherA = testEnv.authenticatedContext('teacher-a', { email: 'a@guru.smp.belajar.id', email_verified: true });
-  const teacherB = testEnv.authenticatedContext('teacher-b', { email: 'b@guru.smp.belajar.id', email_verified: true });
   const unverified = testEnv.authenticatedContext('teacher-u', { email: 'u@guru.smp.belajar.id', email_verified: false });
   const unauth = testEnv.unauthenticatedContext();
 

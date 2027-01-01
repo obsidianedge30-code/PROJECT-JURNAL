@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BookOpen, Check, ClipboardCheck, Download, FileText, Plus, Save } from 'lucide-react';
+import { Check, ClipboardCheck, Download, FileText, Plus, Save } from 'lucide-react';
 import { downloadCsv } from '../lib/csvExport';
 import {
   deleteAttendanceSession,
@@ -125,15 +125,18 @@ export function AttendanceView({
   };
 
   // Reset form defaults when switching class, subject, or starting new session
+  const activeClassId = activeClass?.id;
+  const hasClassSessions = classSessions.length > 0;
+  const maxMeetingNumber = classSessions.reduce((max, s) => Math.max(max, s.meetingNumber), 0);
+
   useEffect(() => {
-    if (!activeClass) return;
-    if (classSessions.length > 0 && activeSessionId === 'new') {
-      const maxMeeting = Math.max(...classSessions.map((s) => s.meetingNumber), 0);
-      setMeetingNumber(String(maxMeeting + 1));
-    } else if (classSessions.length === 0) {
+    if (!activeClassId) return;
+    if (hasClassSessions && activeSessionId === 'new') {
+      setMeetingNumber(String(maxMeetingNumber + 1));
+    } else if (!hasClassSessions) {
       setMeetingNumber('1');
     }
-  }, [activeClass?.id, activeSubject, classSessions.length, activeSessionId]);
+  }, [activeClassId, activeSubject, hasClassSessions, maxMeetingNumber, activeSessionId]);
 
   useEffect(() => {
     if (!activeClass) return;
@@ -191,6 +194,7 @@ export function AttendanceView({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on primitive ids/lengths; full objects would refetch entries and reset the form on every data refresh
   }, [activeSessionId, activeClass?.id, activeSubject, uid, classStudents.length]);
 
   useEffect(() => {
@@ -207,7 +211,7 @@ export function AttendanceView({
     return () => {
       cancelled = true;
     };
-  }, [mode, activeClass?.id, activeSubject, uid, sessions.length]);
+  }, [mode, activeClass, activeSubject, uid, sessions.length]);
 
   const counts = useMemo(() => {
     let H = 0;

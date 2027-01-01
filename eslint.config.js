@@ -21,10 +21,9 @@ export default tseslint.config(
     rules: {
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn',
-      // Legacy debt: unused vars are surfaced as warnings for now.
-      // Promote to 'error' once the warnings in UI components are cleaned up.
+      // Unused vars are errors; prefix intentionally-unused bindings with '_'.
       '@typescript-eslint/no-unused-vars': [
-        'warn',
+        'error',
         {
           argsIgnorePattern: '^_',
           varsIgnorePattern: '^_',

@@ -271,16 +271,21 @@ export function AttendanceJournalView({
     setActivities(plan.activityHint);
   };
 
-  // Auto-increment meeting number for new sessions
+  // Auto-increment meeting number for new sessions.
+  // Depend on primitive derivations so the effect only reruns when the
+  // relevant values actually change, not on every data refresh.
+  const activeClassId = activeClass?.id;
+  const hasClassSessions = classSessions.length > 0;
+  const maxMeetingNumber = classSessions.reduce((max, s) => Math.max(max, s.meetingNumber), 0);
+
   useEffect(() => {
-    if (!activeClass) return;
-    if (classSessions.length > 0 && activeSessionId === 'new') {
-      const maxMeeting = Math.max(...classSessions.map((s) => s.meetingNumber), 0);
-      setMeetingNumber(String(maxMeeting + 1));
-    } else if (classSessions.length === 0) {
+    if (!activeClassId) return;
+    if (hasClassSessions && activeSessionId === 'new') {
+      setMeetingNumber(String(maxMeetingNumber + 1));
+    } else if (!hasClassSessions) {
       setMeetingNumber('1');
     }
-  }, [activeClass?.id, activeSubject, classSessions.length, activeSessionId]);
+  }, [activeClassId, activeSubject, hasClassSessions, maxMeetingNumber, activeSessionId]);
 
   const resetFormFieldsForNew = () => {
     setSelectedChapterId('');
@@ -390,6 +395,7 @@ export function AttendanceJournalView({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally keyed on primitive ids/lengths; full objects would refetch entries and reset the form on every data refresh
   }, [activeSessionId, activeClass?.id, activeSubject, uid, classStudents.length]);
 
   const counts = useMemo(() => {
@@ -728,7 +734,7 @@ export function AttendanceJournalView({
     return () => {
       cancelled = true;
     };
-  }, [subView, activeClass?.id, activeSubject, uid, sessions]);
+  }, [subView, activeClass, activeSubject, uid, sessions]);
 
   const rekapRows = useMemo(() => {
     const validSessionIds = new Set(classSessions.map((s) => s.id));
