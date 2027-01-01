@@ -147,6 +147,7 @@ export function AttendanceJournalView({
   const [existingEntryIds, setExistingEntryIds] = useState<Set<string>>(new Set());
   const [loadingEntries, setLoadingEntries] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [copyingPrevious, setCopyingPrevious] = useState(false);
   const [savedNotice, setSavedNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(
     null
   );
@@ -412,6 +413,40 @@ export function AttendanceJournalView({
       next[s.id] = 'H';
     });
     setStatusMap(next);
+  };
+
+  const previousSession =
+    activeSessionId === 'new' && classSessions.length > 0 ? classSessions[0] ?? null : null;
+
+  const handleCopyPreviousAttendance = async () => {
+    if (!previousSession || copyingPrevious) return;
+    setCopyingPrevious(true);
+    setSavedNotice(null);
+    try {
+      const entries = await fetchAttendanceEntries(uid, previousSession.id);
+      const nextStatus: Record<string, AttendanceStatus> = {};
+      const nextNotes: Record<string, string> = {};
+      classStudents.forEach((s) => {
+        nextStatus[s.id] = 'H';
+      });
+      entries.forEach((e) => {
+        nextStatus[e.studentId] = e.status;
+        nextNotes[e.studentId] = e.note || '';
+      });
+      setStatusMap(nextStatus);
+      setNoteMap(nextNotes);
+      setSavedNotice({
+        type: 'success',
+        text: `Presensi disalin dari Pertemuan ke-${previousSession.meetingNumber} (${formatIndonesianDate(previousSession.date)}). Periksa kembali, lalu simpan.`,
+      });
+    } catch {
+      setSavedNotice({
+        type: 'error',
+        text: 'Gagal menyalin presensi pertemuan sebelumnya. Silakan coba lagi.',
+      });
+    } finally {
+      setCopyingPrevious(false);
+    }
   };
 
   const handleSaveUnified = async (alsoSaveJournal: boolean) => {
@@ -840,6 +875,13 @@ export function AttendanceJournalView({
                 counts={counts}
                 date={date}
                 handleMarkAllPresent={handleMarkAllPresent}
+                copyingPrevious={copyingPrevious}
+                onCopyPreviousAttendance={handleCopyPreviousAttendance}
+                previousSessionLabel={
+                  previousSession
+                    ? `Pertemuan ke-${previousSession.meetingNumber} · ${formatIndonesianDate(previousSession.date)}`
+                    : null
+                }
                 handleSaveUnified={handleSaveUnified}
                 handleSelectChapter={handleSelectChapter}
                 loadingEntries={loadingEntries}

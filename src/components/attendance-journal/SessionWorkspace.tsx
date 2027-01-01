@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { BookOpen, Check, FileText, Save, Sparkles } from 'lucide-react';
+import { BookOpen, Check, Copy, FileText, Loader2, Save, Sparkles } from 'lucide-react';
 import type { ChapterSubMaterialItem } from '../../lib/curriculumHelpers';
 import type { SubjectTheme } from '../../lib/subjectTheme';
 import { ATTENDANCE_LABELS } from '../../types/pai';
@@ -20,8 +20,10 @@ interface SessWorkspaceProps {
   chapterSubPlan: ChapterSubMaterialItem[];
   classStudents: Student[];
   counts: { H: number; S: number; I: number; A: number };
+  copyingPrevious: boolean;
   date: string;
   handleMarkAllPresent: () => void;
+  onCopyPreviousAttendance: () => void;
   handleSaveUnified: (alsoSaveJournal: boolean) => void;
   handleSelectChapter: (chapterId: string) => void;
   loadingEntries: boolean;
@@ -29,6 +31,7 @@ interface SessWorkspaceProps {
   nextTopic: string;
   noteMap: Record<string, string>;
   periodRange: string;
+  previousSessionLabel: string | null;
   savedNotice: { type: 'success' | 'error'; text: string } | null;
   saving: boolean;
   selectedBook: Textbook | null;
@@ -56,8 +59,10 @@ export function SessionWorkspace({
   chapterSubPlan,
   classStudents,
   counts,
+  copyingPrevious,
   date,
   handleMarkAllPresent,
+  onCopyPreviousAttendance,
   handleSaveUnified,
   handleSelectChapter,
   loadingEntries,
@@ -65,6 +70,7 @@ export function SessionWorkspace({
   nextTopic,
   noteMap,
   periodRange,
+  previousSessionLabel,
   savedNotice,
   saving,
   selectedBook,
@@ -99,14 +105,32 @@ export function SessionWorkspace({
               · Alpa: {counts.A}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleMarkAllPresent}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
-          >
-            <Check className="w-3.5 h-3.5 text-emerald-700" />
-            <span>Tandai Hadir Semua</span>
-          </button>
+          <div className="flex items-center gap-2">
+            {previousSessionLabel && (
+              <button
+                type="button"
+                onClick={onCopyPreviousAttendance}
+                disabled={copyingPrevious}
+                title={`Salin presensi dari ${previousSessionLabel}`}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
+              >
+                {copyingPrevious ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-emerald-700" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-emerald-700" />
+                )}
+                <span>{copyingPrevious ? 'Menyalin…' : 'Salin dari Sebelumnya'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleMarkAllPresent}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 rounded-lg transition-colors whitespace-nowrap"
+            >
+              <Check className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Tandai Hadir Semua</span>
+            </button>
+          </div>
         </div>
 
         {/* Row 1: Tanggal, Pertemuan, Jam Pelajaran */}
